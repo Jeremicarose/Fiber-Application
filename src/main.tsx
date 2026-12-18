@@ -52,13 +52,21 @@ document.addEventListener(
   true,
 );
 
-function Auth({ onLogin }: { onLogin: (user: User, dataset?: Dataset) => void }) {
+function Auth({
+  onLogin,
+}: {
+  onLogin: (user: User, dataset?: Dataset, demoMode?: boolean) => void;
+}) {
   const [setup, setSetup] = useState<boolean | null>(null);
+  const [demoMode, setDemoMode] = useState(false);
   const [loadError, setLoadError] = useState('');
   const save = useSave();
   useEffect(() => {
-    api<{ needsSetup: boolean }>('/auth/setup')
-      .then((r) => setSetup(r.needsSetup))
+    api<{ needsSetup: boolean; demoMode?: boolean }>('/auth/setup')
+      .then((r) => {
+        setSetup(r.needsSetup);
+        setDemoMode(Boolean(r.demoMode));
+      })
       .catch((e) => setLoadError(e.message));
   }, []);
   return (
@@ -101,11 +109,15 @@ function Auth({ onLogin }: { onLogin: (user: User, dataset?: Dataset) => void })
       <section className="auth-content">
         <div className="auth-form">
           <span className="subtle-label">AKEENAH GROUP</span>
-          <h2>{setup ? 'Set up your workspace' : 'Welcome back'}</h2>
+          <h2>
+            {setup ? 'Set up your workspace' : demoMode ? 'Public judge demo' : 'Welcome back'}
+          </h2>
           <p>
             {setup
               ? 'Create the first administrator account. Your records are stored on this server.'
-              : 'Sign in to your payment operations workspace.'}
+              : demoMode
+                ? 'Sign in with the provided fictional Finance or Approver credentials. Payment execution is disabled.'
+                : 'Sign in to your payment operations workspace.'}
           </p>
           <ErrorBox error={loadError || save.error} />
           {setup === null ? (
@@ -126,7 +138,7 @@ function Auth({ onLogin }: { onLogin: (user: User, dataset?: Dataset) => void })
                         }
                       : values,
                   );
-                  onLogin(result.user, result.dataset);
+                  onLogin(result.user, result.dataset, demoMode);
                 });
               }}
             >
@@ -161,12 +173,15 @@ function Auth({ onLogin }: { onLogin: (user: User, dataset?: Dataset) => void })
             </form>
           )}
           <p className="auth-note">
-            Manual payments are recorded here. Funds are sent through your existing bank or
-            provider.
+            {demoMode
+              ? 'Fictional records only. No real funds, bank transfers or testnet payments are sent.'
+              : 'Manual payments are recorded here. Funds are sent through your existing bank or provider.'}
           </p>
-          <a className="auth-wallet-link" href="#wallet">
-            Create or open your wallet with email
-          </a>
+          {!demoMode && (
+            <a className="auth-wallet-link" href="#wallet">
+              Create or open your wallet with email
+            </a>
+          )}
           <a className="auth-wallet-link" href="/docs/">
             Read the guide
           </a>
@@ -179,6 +194,7 @@ function App() {
   const wallet = useWallet();
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
   const [dataset, setDataset] = useState<Dataset>(() =>
     localStorage.getItem('af_dataset') === 'demo' ? 'demo' : 'live',
   );
@@ -201,8 +217,15 @@ function App() {
     return () => window.removeEventListener('hashchange', change);
   }, []);
   useEffect(() => {
-    api<{ user: User }>('/auth/me')
-      .then((r) => setUser(r.user))
+    api<{ user: User; defaultDataset?: Dataset; demoMode?: boolean }>('/auth/me')
+      .then((r) => {
+        setUser(r.user);
+        if (r.demoMode) setDemoMode(true);
+        if (r.defaultDataset) {
+          setDataset(r.defaultDataset);
+          localStorage.setItem('af_dataset', r.defaultDataset);
+        }
+      })
       .catch(() => {})
       .finally(() => setAuthReady(true));
     const expire = () => {
@@ -284,14 +307,15 @@ function App() {
   if (!user)
     return (
       <Auth
-        onLogin={(u, d) => {
+        onLogin={(u, d, isDemo) => {
           setUser(u);
+          if (isDemo) setDemoMode(true);
           if (d) {
             setDataset(d);
             localStorage.setItem('af_dataset', d);
           }
           location.hash =
-            wallet.configured && wallet.status !== 'connected' ? 'wallet' : 'dashboard';
+            !isDemo && wallet.configured && wallet.status !== 'connected' ? 'wallet' : 'dashboard';
         }}
       />
     );
@@ -363,9 +387,11 @@ function App() {
       user={user}
       data={data}
       dataset={dataset}
+      demoMode={demoMode}
       route={route}
       notice={notice}
       onDataset={(d) => {
+        if (demoMode && d !== 'demo') return;
         setDataset(d);
         localStorage.setItem('af_dataset', d);
         location.hash = 'today';

@@ -53,6 +53,7 @@ export function FlowShell({
   user,
   data,
   dataset,
+  demoMode,
   route,
   notice,
   onDataset,
@@ -62,6 +63,7 @@ export function FlowShell({
   user: User;
   data: Snapshot | null;
   dataset: Dataset;
+  demoMode?: boolean;
   route: string;
   notice: string;
   onDataset: (v: Dataset) => void;
@@ -235,23 +237,25 @@ export function FlowShell({
                 Settings & team
               </a>
               <div className="menu-divider" />
-              <label>
-                Records
-                <select
-                  aria-label="Record source"
-                  value={dataset}
-                  onChange={(e) => {
-                    if (
-                      !document.querySelector('form[data-dirty="true"]') ||
-                      window.confirm('Switch workspaces and discard the unfinished entry?')
-                    )
-                      onDataset(e.target.value as Dataset);
-                  }}
-                >
-                  <option value="live">Live business records</option>
-                  <option value="demo">Demo records</option>
-                </select>
-              </label>
+              {!demoMode && (
+                <label>
+                  Records
+                  <select
+                    aria-label="Record source"
+                    value={dataset}
+                    onChange={(e) => {
+                      if (
+                        !document.querySelector('form[data-dirty="true"]') ||
+                        window.confirm('Switch workspaces and discard the unfinished entry?')
+                      )
+                        onDataset(e.target.value as Dataset);
+                    }}
+                  >
+                    <option value="live">Live business records</option>
+                    <option value="demo">Demo records</option>
+                  </select>
+                </label>
+              )}
               <button onClick={onLogout}>
                 <LogOut size={15} />
                 Sign out
@@ -319,17 +323,21 @@ export function FlowShell({
             : 'Akeenah Group · operations workspace'}
         </span>
         {dataset === 'demo' ? (
-          <button
-            onClick={() => {
-              if (
-                !document.querySelector('form[data-dirty="true"]') ||
-                window.confirm('Switch workspaces and discard the unfinished entry?')
-              )
-                onDataset('live');
-            }}
-          >
-            Switch to live records <ArrowRight size={13} />
-          </button>
+          demoMode ? (
+            <span className="ribbon-note">Payment execution disabled · Fictional data only</span>
+          ) : (
+            <button
+              onClick={() => {
+                if (
+                  !document.querySelector('form[data-dirty="true"]') ||
+                  window.confirm('Switch workspaces and discard the unfinished entry?')
+                )
+                  onDataset('live');
+              }}
+            >
+              Switch to live records <ArrowRight size={13} />
+            </button>
+          )
         ) : (
           <span className="ribbon-note">Employee reports. Clear next steps.</span>
         )}

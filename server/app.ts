@@ -40,16 +40,41 @@ export function createApp(
     secure: boolean;
     production?: boolean;
     defaultDataset?: 'live' | 'demo';
+    demoMode?: boolean;
+    trustProxy?: boolean;
   },
 ) {
+  const demoMode = Boolean(options.demoMode);
+  const defaultDataset = options.defaultDataset ?? (demoMode ? 'demo' : undefined);
+  const resolveDataset = (raw: unknown) => {
+    const parsed = dataset.parse(raw || defaultDataset || 'live');
+    if (demoMode && parsed !== 'demo')
+      throw new AppError(403, 'Only fictional demo records are available in public demo mode.');
+    return parsed;
+  };
+  const assertDemoDataset = (body: unknown) => {
+    if (
+      demoMode &&
+      body &&
+      typeof body === 'object' &&
+      'dataset' in body &&
+      (body as { dataset?: unknown }).dataset !== undefined &&
+      (body as { dataset?: unknown }).dataset !== 'demo'
+    )
+      throw new AppError(403, 'Only fictional demo records are available in public demo mode.');
+  };
   const app = express();
   app.disable('x-powered-by');
+  if (options.trustProxy) app.set('trust proxy', 1);
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('X-Frame-Options', 'DENY');
     if (options.production)
-      res.setHeader('Content-Security-Policy', contentSecurityPolicy(!!walletConfig().appId));
+      res.setHeader(
+        'Content-Security-Policy',
+        contentSecurityPolicy(!demoMode && !!walletConfig().appId),
+      );
     next();
   });
   app.use('/api', (_req, res, next) => {
@@ -85,11 +110,25 @@ export function createApp(
     db.prepare('SELECT 1').get();
     res.json({ ok: true });
   });
-  app.get('/api/wallet/config', (_req, res) => res.json(walletConfig()));
+  app.get('/api/wallet/config', (_req, res) =>
+    res.json(
+      demoMode ? { provider: 'keyway', appId: null, network: 'ckb-testnet' } : walletConfig(),
+    ),
+  );
   app.get('/api/auth/setup', (_req, res) =>
-    res.json({ needsSetup: !(db.prepare('SELECT count(*) n FROM users').get()!.n as number) }),
+    res.json({
+      needsSetup: demoMode
+        ? false
+        : !(db.prepare('SELECT count(*) n FROM users').get()!.n as number),
+      ...(demoMode ? { demoMode: true } : {}),
+    }),
   );
   app.post('/api/auth/setup', async (req, res) => {
+    if (demoMode)
+      throw new AppError(
+        403,
+        'Public demo workspace is pre-configured. Sign in with the provided demo credentials.',
+      );
     const data = accountSchema
       .omit({ role: true })
       .extend({ loadDemo: z.boolean().default(false) })
@@ -117,11 +156,22 @@ export function createApp(
       throw new AppError(401, 'Email or password is incorrect.');
     const user = { id: row.id, name: row.name, email: row.email, role: row.role };
     createSession(db, res, user.id as string, options.secure);
-    res.json({ user, ...(options.defaultDataset ? { dataset: options.defaultDataset } : {}) });
+    res.json({ user, ...(defaultDataset ? { dataset: defaultDataset } : {}) });
   });
   app.use('/api', auth(db));
+  if (demoMode) {
+    app.post('/api/demo/supplier-comparison/verify-testnet', (_req, _res, next) =>
+      next(new AppError(403, 'Live Fiber network checks are disabled in public demo mode.')),
+    );
+  }
   mountSupplierDemo(app, db);
-  app.get('/api/auth/me', (_req, res) => res.json({ user: res.locals.user }));
+  app.get('/api/auth/me', (_req, res) =>
+    res.json({
+      user: res.locals.user,
+      ...(defaultDataset ? { defaultDataset } : {}),
+      ...(demoMode ? { demoMode: true } : {}),
+    }),
+  );
   app.post('/api/auth/logout', (req, res) => {
     db.prepare('DELETE FROM sessions WHERE hash=?').run(sessionHash(req));
     res.clearCookie('af_session', {
@@ -133,21 +183,37 @@ export function createApp(
     res.json({ ok: true });
   });
   app.get('/api/desk', (req, res) => {
-    const data = snapshot(db, dataset.parse(req.query.dataset || 'live'));
+    const data = snapshot(db, resolveDataset(req.query.dataset));
     res.json({ ...data, desk: buildDesk(data, (res.locals.user as User).role) });
   });
-  app.get('/api/snapshot', (req, res) =>
-    res.json(snapshot(db, dataset.parse(req.query.dataset || 'live'))),
-  );
+  app.get('/api/snapshot', (req, res) => res.json(snapshot(db, resolveDataset(req.query.dataset))));
   app.get('/api/providers', (_req, res) =>
-    res.json(providers.map((p) => ({ id: p.id, ...p.capabilities() }))),
+    res.json(
+      providers.map((p) => {
+        const cap = p.capabilities();
+        return demoMode
+          ? {
+              id: p.id,
+              ...cap,
+              execute: false,
+              trackNetworkStatus: false,
+              reason:
+                p.id === 'manual'
+                  ? 'Fictional demo mode. Record simulated manual steps only; no real funds are sent.'
+                  : 'Payment execution and live Fiber network checks are disabled in public demo mode.',
+            }
+          : { id: p.id, ...cap };
+      }),
+    ),
   );
   app.post('/api/providers/:provider/execute', requireRole('admin', 'finance'), (req, _res) => {
+    if (demoMode) throw new AppError(403, 'Payment execution is disabled in public demo mode.');
     const provider = findProvider(req.params.provider);
     if (!provider) throw new AppError(404, 'Provider not found.');
     provider.execute();
   });
   app.post('/api/payments/:id/fiber/execute', requireRole('admin', 'finance'), async (req, res) => {
+    if (demoMode) throw new AppError(403, 'Payment execution is disabled in public demo mode.');
     const body = z.object({ version: z.number().int().positive() }).strict().parse(req.body);
     const result = await recordedAsyncMutation(
       db,
@@ -161,6 +227,8 @@ export function createApp(
     res.json(result);
   });
   app.post('/api/payments/:id/fiber/refresh', requireRole('admin', 'finance'), async (req, res) => {
+    if (demoMode)
+      throw new AppError(403, 'Live Fiber network checks are disabled in public demo mode.');
     const body = z.object({ version: z.number().int().positive() }).strict().parse(req.body);
     const result = await recordedAsyncMutation(
       db,
@@ -187,7 +255,7 @@ export function createApp(
   app.get('/api/references/:kind', (req, res) => {
     const kind = z.enum(['orders', 'payments']).parse(req.params.kind);
     res.json({
-      reference: suggestedReference(db, kind, dataset.parse(req.query.dataset || 'live')),
+      reference: suggestedReference(db, kind, resolveDataset(req.query.dataset)),
     });
   });
   app.get('/api/orders/:id/preparation', (req, res) =>
@@ -196,35 +264,30 @@ export function createApp(
         db,
         req.params.id as string,
         z.enum(['incoming', 'outgoing']).parse(req.query.direction),
-        dataset.parse(req.query.dataset),
+        resolveDataset(req.query.dataset),
       ),
     ),
   );
   app.post('/api/parties', requireRole('admin', 'finance'), async (req, res) => {
+    assertDemoDataset(req.body);
     res.status(201);
     await mutate(req, res, () => saveParty(db, req.body, res.locals.user));
   });
-  app.put(
-    '/api/parties/:id',
-    requireRole('admin', 'finance'),
-    async (req, res) =>
-      await mutate(req, res, () =>
-        saveParty(db, req.body, res.locals.user, req.params.id as string),
-      ),
-  );
+  app.put('/api/parties/:id', requireRole('admin', 'finance'), async (req, res) => {
+    assertDemoDataset(req.body);
+    await mutate(req, res, () => saveParty(db, req.body, res.locals.user, req.params.id as string));
+  });
   app.post('/api/orders', requireRole('admin', 'finance'), async (req, res) => {
+    assertDemoDataset(req.body);
     res.status(201);
     await mutate(req, res, () => saveOrder(db, req.body, res.locals.user));
   });
-  app.put(
-    '/api/orders/:id',
-    requireRole('admin', 'finance'),
-    async (req, res) =>
-      await mutate(req, res, () =>
-        saveOrder(db, req.body, res.locals.user, req.params.id as string),
-      ),
-  );
+  app.put('/api/orders/:id', requireRole('admin', 'finance'), async (req, res) => {
+    assertDemoDataset(req.body);
+    await mutate(req, res, () => saveOrder(db, req.body, res.locals.user, req.params.id as string));
+  });
   app.post('/api/payments', requireRole('admin', 'finance'), async (req, res) => {
+    assertDemoDataset(req.body);
     res.status(201);
     await mutate(req, res, () => createPayment(db, req.body, res.locals.user));
   });
@@ -263,12 +326,15 @@ export function createApp(
     res.json(db.prepare('SELECT id,name,email,role FROM users ORDER BY name').all()),
   );
   app.post('/api/users', requireRole('admin'), async (req, res) => {
+    if (demoMode) throw new AppError(403, 'Account creation is disabled in public demo mode.');
     const { password, ...data } = accountSchema.parse(req.body);
     const user = { id: randomUUID(), ...data };
     insert(db, 'users', { ...user, passwordHash: await passwordHash(password) });
     res.status(201).json(user);
   });
   app.put('/api/settings/stages', requireRole('admin'), (req, res) => {
+    if (demoMode)
+      throw new AppError(403, 'Workspace stage settings cannot be changed in public demo mode.');
     const { stages } = z
       .object({
         stages: z
