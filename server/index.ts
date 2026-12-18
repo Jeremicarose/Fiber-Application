@@ -41,6 +41,7 @@ let vite: Awaited<ReturnType<(typeof import('vite'))['createServer']>> | undefin
 if (production) {
   app.get(/^\/docs$/, (_req, res) => res.redirect('/docs/'));
   if (demoMode) {
+    app.get('/docs/', (_req, res) => res.sendFile(resolve('dist/docs/index.html')));
     app.get('/__demo/banner.css', (_req, res) =>
       res
         .type('css')
