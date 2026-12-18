@@ -1,9 +1,11 @@
-import { useState, type ReactNode, type FormEvent } from 'react';
+import { useState, useRef, type ReactNode, type FormEvent } from 'react';
+import { ApiError } from './api.js';
 import { ArrowUpRight, ChevronRight, LoaderCircle } from 'lucide-react';
 import {
   CURRENCIES,
   LABELS,
   money,
+  outstanding,
   type Currency,
   type Payment,
   type Snapshot,
@@ -16,6 +18,8 @@ export type Context = {
   dataset: Dataset;
   reload: () => Promise<void>;
   notify: (message: string) => void;
+  openPayment?: (id: string) => void;
+  openReconciliation?: () => void;
 };
 export const go = (path: string) => {
   window.location.hash = path;
@@ -88,11 +92,16 @@ export function Field({
       <span>{label}</span>
       {children}
       {hint && <small>{hint}</small>}
+      <small className="field-error" data-field-error hidden />
     </label>
   );
 }
 export function CurrencyOptions() {
-  return CURRENCIES.map((c) => <option key={c}>{c}</option>);
+  return CURRENCIES.map((c) => (
+    <option key={c} value={c}>
+      {c === 'SUSD' ? 'SUSD (test asset)' : c}
+    </option>
+  ));
 }
 export function SaveButton({
   busy,
@@ -111,20 +120,65 @@ export function SaveButton({
 export function useSave() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [conflict, setConflict] = useState(false);
+  const locked = useRef(false);
   async function run(event: FormEvent, task: () => Promise<void>) {
     event.preventDefault();
-    if (busy) return;
+    if (locked.current) return;
+    locked.current = true;
+    const element = event.currentTarget as HTMLFormElement;
+    element.querySelectorAll('[data-field-error]').forEach((el) => {
+      el.textContent = '';
+      (el as HTMLElement).hidden = true;
+    });
+    element.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
     setBusy(true);
+    setConflict(false);
     setError('');
     try {
       await task();
+      if (element.isConnected) delete element.dataset.dirty;
     } catch (e) {
       setError((e as Error).message);
+      if (e instanceof ApiError) {
+        setConflict(e.status === 409);
+        let first: HTMLElement | null = null;
+        for (const [name, message] of Object.entries(e.fields)) {
+          const control = Array.from(element.elements).find(
+            (el) => el.getAttribute('name') === name,
+          ) as HTMLElement | undefined;
+          if (!control) continue;
+          const slot = control
+            .closest('.field')
+            ?.querySelector('[data-field-error]') as HTMLElement | null;
+          control.setAttribute('aria-invalid', 'true');
+          if (slot) {
+            slot.id = `error-${crypto.randomUUID()}`;
+            slot.hidden = false;
+            slot.textContent = message;
+            control.setAttribute('aria-describedby', slot.id);
+          }
+          for (let parent = control.parentElement; parent; parent = parent.parentElement)
+            if (parent instanceof HTMLDetailsElement) parent.open = true;
+          first ||= control;
+        }
+        first?.focus();
+      }
     } finally {
+      locked.current = false;
       setBusy(false);
     }
   }
-  return { busy, error, run };
+  return {
+    busy,
+    error,
+    conflict,
+    run,
+    clearError: () => {
+      setError('');
+      setConflict(false);
+    },
+  };
 }
 export const form = (event: FormEvent<HTMLFormElement>) =>
   Object.fromEntries(new FormData(event.currentTarget));
@@ -166,7 +220,7 @@ export function PaymentTable({
           <tr>
             <th>Payment / counterparty</th>
             {!compact && <th>Order</th>}
-            <th>Amount expected</th>
+            <th>Amount / still owed</th>
             <th>Status</th>
             {!compact && <th>Due date</th>}
             <th>
@@ -195,9 +249,12 @@ export function PaymentTable({
               )}
               <td>
                 <Money value={p.expectedMinor} currency={p.currency} />
+                <small>Still owed: {money(outstanding(p), p.currency)}</small>
               </td>
               <td>
-                <Badge value={p.status} />
+                <Badge value={p.outcomeUncertain ? 'awaiting_approval' : p.status}>
+                  {p.outcomeUncertain ? 'Needs checking' : LABELS[p.status]}
+                </Badge>
               </td>
               {!compact && (
                 <td>
@@ -252,4 +309,19 @@ export function Back({ href, children }: { href: string; children: ReactNode }) 
       ← {children}
     </a>
   );
+}
+
+export function showValidationError(
+  control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
+) {
+  for (let parent = control.parentElement; parent; parent = parent.parentElement)
+    if (parent instanceof HTMLDetailsElement) parent.open = true;
+  const slot = control.closest('.field')?.querySelector('[data-field-error]') as HTMLElement | null;
+  if (slot) {
+    slot.hidden = false;
+    slot.textContent = control.validationMessage;
+    slot.id = `invalid-${crypto.randomUUID()}`;
+    control.setAttribute('aria-describedby', slot.id);
+  }
+  control.setAttribute('aria-invalid', 'true');
 }

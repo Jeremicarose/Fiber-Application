@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Order, Party, Payment, User } from '../shared/domain.js';
-import { DEFAULT_STAGES } from '../shared/domain.js';
+import { DEFAULT_STAGES, FEE_FIELDS } from '../shared/domain.js';
 import { audit, insert, transaction, type DB } from './database.js';
 export function seedDemo(db: DB, actor: User) {
   return transaction(db, () => {
@@ -56,6 +56,8 @@ export function seedDemo(db: DB, actor: User) {
       supplierId: parties[3 + (i % 3)].id,
       clientCurrency: parties[i % 3].currency,
       supplierCurrency: parties[3 + (i % 3)].currency,
+      clientQuoteKnown: true,
+      supplierQuoteKnown: true,
       clientQuoteMinor: [285000000, 2480000, 3820000, 76000000, 1560000, 1840000][i],
       supplierQuoteMinor: [1680000, 1600000, 3100000, 425000, 1020000, 1500000][i],
       expectedDate: date(i - 2),
@@ -110,6 +112,15 @@ export function seedDemo(db: DB, actor: User) {
           fxCostMinor: initiated && j ? 7500 : 0,
           otherFeeMinor: 0,
           deductedFeeMinor: 0,
+          knownFees: [],
+          obligationConfirmedAt: at(-12 + i),
+          outcomeUncertain: status === 'failed',
+          failureVerified: false,
+          reviewNote: '',
+          replacesPaymentId: null,
+          feeResponsibility: 'unconfirmed',
+          recipientFeeMinor: 0,
+          feeAgreementNote: '',
           fxRate: '1',
           dueDate: date(i - 2),
           requestedAt: at(-12 + i),
@@ -123,7 +134,20 @@ export function seedDemo(db: DB, actor: User) {
           version: 1,
           createdAt: at(-12 + i),
           updatedAt: at(-1, 10 + (i % 6)),
+          fiberPaymentHash: null,
+          fiberAsset: null,
+          fiberNetwork: null,
+          fiberAmountUnits: null,
+          fiberSenderStatus: null,
+          fiberRecipientStatus: null,
+          fiberFeeUnits: null,
+          fiberSenderNodeId: null,
+          fiberRecipientNodeId: null,
+          fiberCheckedAt: null,
+          fiberLastError: null,
+          fiberExecutionState: 'none',
         };
+        p.knownFees = FEE_FIELDS.filter((field) => p[field] > 0);
         insert(db, 'payments', p);
         audit(
           db,

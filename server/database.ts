@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
   DEFAULT_STAGES,
+  FEE_FIELDS,
   type AuditEvent,
   type Dataset,
   type Order,
@@ -51,7 +52,12 @@ export function openDatabase(path: string) {
       deductedFeeMinor INTEGER NOT NULL CHECK(deductedFeeMinor >= 0), fxRate TEXT NOT NULL,
       dueDate TEXT NOT NULL, requestedAt TEXT NOT NULL, approvedAt TEXT, initiatedAt TEXT, receivedAt TEXT, usableAt TEXT,
       transactionRef TEXT NOT NULL, notes TEXT NOT NULL, dataset TEXT NOT NULL CHECK(dataset IN ('live','demo')),
-      version INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL, UNIQUE(dataset, reference)
+      version INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
+      fiberPaymentHash TEXT, fiberAsset TEXT, fiberNetwork TEXT, fiberAmountUnits TEXT,
+      fiberSenderStatus TEXT, fiberRecipientStatus TEXT, fiberFeeUnits TEXT,
+      fiberSenderNodeId TEXT, fiberRecipientNodeId TEXT, fiberCheckedAt TEXT,
+      fiberLastError TEXT, fiberExecutionState TEXT NOT NULL DEFAULT 'none',
+      UNIQUE(dataset, reference)
     );
     CREATE INDEX IF NOT EXISTS payments_order ON payments(orderId);
     CREATE INDEX IF NOT EXISTS payments_dataset ON payments(dataset, dueDate);
@@ -62,6 +68,85 @@ export function openDatabase(path: string) {
     );
     CREATE INDEX IF NOT EXISTS events_entity ON events(entityId, recordedAt);
   `);
+  // Version 2 preserves observations, but never infers who agreed to bear fees.
+  transaction(db, () => {
+    const version = db.prepare('SELECT max(version) version FROM schema_version').get()!
+      .version as number;
+    if (version > 4) throw new Error('This database requires a newer version of Akeenah Flow.');
+    if (version < 2) {
+      db.exec(`
+        ALTER TABLE payments ADD COLUMN feeResponsibility TEXT NOT NULL DEFAULT 'unconfirmed'
+          CHECK(feeResponsibility IN ('unconfirmed','sender','recipient','shared'));
+        ALTER TABLE payments ADD COLUMN recipientFeeMinor INTEGER NOT NULL DEFAULT 0 CHECK(recipientFeeMinor >= 0);
+        ALTER TABLE payments ADD COLUMN feeAgreementNote TEXT NOT NULL DEFAULT '';
+        UPDATE payments SET version = version + 1;
+        INSERT INTO schema_version VALUES (2);
+      `);
+    }
+  });
+  transaction(db, () => {
+    const version = db.prepare('SELECT max(version) version FROM schema_version').get()!
+      .version as number;
+    if (version < 3) {
+      db.exec(`
+        ALTER TABLE orders ADD COLUMN clientQuoteKnown INTEGER NOT NULL DEFAULT 1;
+        ALTER TABLE orders ADD COLUMN supplierQuoteKnown INTEGER NOT NULL DEFAULT 1;
+        UPDATE orders SET clientQuoteKnown=(clientQuoteMinor>0), supplierQuoteKnown=(supplierQuoteMinor>0);
+        ALTER TABLE payments ADD COLUMN knownFees TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE payments ADD COLUMN obligationConfirmedAt TEXT;
+        ALTER TABLE payments ADD COLUMN outcomeUncertain INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE payments ADD COLUMN failureVerified INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE payments ADD COLUMN reviewNote TEXT NOT NULL DEFAULT '';
+        ALTER TABLE payments ADD COLUMN replacesPaymentId TEXT REFERENCES payments(id);
+        UPDATE payments SET outcomeUncertain=1 WHERE status='failed';
+        CREATE TABLE mutation_requests (
+          actorId TEXT NOT NULL REFERENCES users(id), requestKey TEXT NOT NULL, fingerprint TEXT NOT NULL,
+          result TEXT NOT NULL, createdAt TEXT NOT NULL, PRIMARY KEY(actorId,requestKey)
+        );
+        UPDATE orders SET version=version+1;
+        UPDATE payments SET version=version+1;
+        INSERT INTO schema_version VALUES (3);
+      `);
+      for (const row of db.prepare('SELECT * FROM payments').all()) {
+        const known = FEE_FIELDS.filter((field) => Number(row[field]) > 0);
+        db.prepare('UPDATE payments SET knownFees=? WHERE id=?').run(
+          JSON.stringify(known),
+          row.id as string,
+        );
+      }
+    }
+  });
+
+  transaction(db, () => {
+    const version = db.prepare('SELECT max(version) version FROM schema_version').get()!
+      .version as number;
+    if (version < 4) {
+      const cols = new Set(
+        (db.prepare(`PRAGMA table_info(payments)`).all() as Array<{ name: string }>).map(
+          (c) => c.name,
+        ),
+      );
+      const add = (name: string, sql: string) => {
+        if (!cols.has(name)) db.exec(sql);
+      };
+      add('fiberPaymentHash', 'ALTER TABLE payments ADD COLUMN fiberPaymentHash TEXT');
+      add('fiberAsset', 'ALTER TABLE payments ADD COLUMN fiberAsset TEXT');
+      add('fiberNetwork', 'ALTER TABLE payments ADD COLUMN fiberNetwork TEXT');
+      add('fiberAmountUnits', 'ALTER TABLE payments ADD COLUMN fiberAmountUnits TEXT');
+      add('fiberSenderStatus', 'ALTER TABLE payments ADD COLUMN fiberSenderStatus TEXT');
+      add('fiberRecipientStatus', 'ALTER TABLE payments ADD COLUMN fiberRecipientStatus TEXT');
+      add('fiberFeeUnits', 'ALTER TABLE payments ADD COLUMN fiberFeeUnits TEXT');
+      add('fiberSenderNodeId', 'ALTER TABLE payments ADD COLUMN fiberSenderNodeId TEXT');
+      add('fiberRecipientNodeId', 'ALTER TABLE payments ADD COLUMN fiberRecipientNodeId TEXT');
+      add('fiberCheckedAt', 'ALTER TABLE payments ADD COLUMN fiberCheckedAt TEXT');
+      add('fiberLastError', 'ALTER TABLE payments ADD COLUMN fiberLastError TEXT');
+      add(
+        'fiberExecutionState',
+        `ALTER TABLE payments ADD COLUMN fiberExecutionState TEXT NOT NULL DEFAULT 'none'`,
+      );
+      db.exec(`UPDATE payments SET version=version+1; INSERT INTO schema_version VALUES (4);`);
+    }
+  });
   db.prepare('INSERT OR IGNORE INTO settings VALUES (?, ?)').run(
     'stages',
     JSON.stringify(DEFAULT_STAGES),
@@ -73,19 +158,27 @@ export class AppError extends Error {
   constructor(
     public status: number,
     message: string,
+    public fields: Record<string, string> = {},
   ) {
     super(message);
   }
 }
+const transactionDepth = new WeakMap<DB, number>();
 export function transaction<T>(db: DB, fn: () => T): T {
-  db.exec('BEGIN IMMEDIATE');
+  const depth = transactionDepth.get(db) || 0;
+  const savepoint = `nested_${depth}`;
+  db.exec(depth ? `SAVEPOINT ${savepoint}` : 'BEGIN IMMEDIATE');
+  transactionDepth.set(db, depth + 1);
   try {
     const result = fn();
-    db.exec('COMMIT');
+    db.exec(depth ? `RELEASE SAVEPOINT ${savepoint}` : 'COMMIT');
     return result;
-  } catch (e) {
-    db.exec('ROLLBACK');
-    throw e;
+  } catch (error) {
+    db.exec(depth ? `ROLLBACK TO SAVEPOINT ${savepoint}` : 'ROLLBACK');
+    if (depth) db.exec(`RELEASE SAVEPOINT ${savepoint}`);
+    throw error;
+  } finally {
+    transactionDepth.set(db, depth);
   }
 }
 export function insert(
@@ -137,10 +230,47 @@ export function party(row: Record<string, unknown>): Party {
     canUseDigital: !!row.canUseDigital,
   } as unknown as Party;
 }
+export function paymentRecord(row: Record<string, unknown>): Payment {
+  return {
+    ...row,
+    knownFees: JSON.parse((row.knownFees as string) || '[]'),
+    outcomeUncertain: !!row.outcomeUncertain,
+    failureVerified: !!row.failureVerified,
+    fiberPaymentHash: (row.fiberPaymentHash as string | null) ?? null,
+    fiberAsset: (row.fiberAsset as string | null) ?? null,
+    fiberNetwork: (row.fiberNetwork as string | null) ?? null,
+    fiberAmountUnits: (row.fiberAmountUnits as string | null) ?? null,
+    fiberSenderStatus: (row.fiberSenderStatus as string | null) ?? null,
+    fiberRecipientStatus: (row.fiberRecipientStatus as string | null) ?? null,
+    fiberFeeUnits: (row.fiberFeeUnits as string | null) ?? null,
+    fiberSenderNodeId: (row.fiberSenderNodeId as string | null) ?? null,
+    fiberRecipientNodeId: (row.fiberRecipientNodeId as string | null) ?? null,
+    fiberCheckedAt: (row.fiberCheckedAt as string | null) ?? null,
+    fiberLastError: (row.fiberLastError as string | null) ?? null,
+    fiberExecutionState: ((row.fiberExecutionState as string | null) ??
+      'none') as Payment['fiberExecutionState'],
+  } as unknown as Payment;
+}
+export function orderRecord(row: Record<string, unknown>): Order {
+  return {
+    ...row,
+    clientQuoteKnown: !!row.clientQuoteKnown,
+    supplierQuoteKnown: !!row.supplierQuoteKnown,
+  } as unknown as Order;
+}
+export function assertVersion(record: { version: number }, version: number) {
+  if (record.version !== version)
+    throw new AppError(
+      409,
+      'Another employee changed this record. Your entries are still here. Review the latest record before applying them.',
+    );
+}
 export function getRecord<T>(db: DB, table: 'parties' | 'orders' | 'payments', id: string): T {
   const row = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id);
   if (!row) throw new AppError(404, 'Record not found.');
-  return (table === 'parties' ? party(row) : row) as T;
+  return (
+    table === 'parties' ? party(row) : table === 'payments' ? paymentRecord(row) : orderRecord(row)
+  ) as T;
 }
 export function stages(db: DB): string[] {
   return JSON.parse(
@@ -148,21 +278,23 @@ export function stages(db: DB): string[] {
   );
 }
 export function snapshot(db: DB, dataset: Dataset) {
+  const plain = <T>(rows: unknown[]) => rows.map((r) => ({ ...(r as object) })) as T[];
   return {
     dataset,
-    parties: db
-      .prepare('SELECT * FROM parties WHERE dataset = ? ORDER BY name')
-      .all(dataset)
-      .map(party),
-    orders: db
-      .prepare('SELECT * FROM orders WHERE dataset = ? ORDER BY createdAt DESC')
-      .all(dataset) as unknown as Order[],
-    payments: db
-      .prepare('SELECT * FROM payments WHERE dataset = ? ORDER BY updatedAt DESC')
-      .all(dataset) as unknown as Payment[],
-    events: db
-      .prepare('SELECT * FROM events WHERE dataset = ? ORDER BY recordedAt DESC, rowid DESC')
-      .all(dataset) as unknown as AuditEvent[],
+    parties: plain(
+      db.prepare('SELECT * FROM parties WHERE dataset = ? ORDER BY name').all(dataset),
+    ).map((r) => party(r as Record<string, unknown>)),
+    orders: plain(
+      db.prepare('SELECT * FROM orders WHERE dataset = ? ORDER BY createdAt DESC').all(dataset),
+    ).map((r) => orderRecord(r as Record<string, unknown>)),
+    payments: plain(
+      db.prepare('SELECT * FROM payments WHERE dataset = ? ORDER BY updatedAt DESC').all(dataset),
+    ).map((r) => paymentRecord(r as Record<string, unknown>)),
+    events: plain(
+      db
+        .prepare('SELECT * FROM events WHERE dataset = ? ORDER BY recordedAt DESC, rowid DESC')
+        .all(dataset),
+    ) as unknown as AuditEvent[],
     stages: stages(db),
   };
 }

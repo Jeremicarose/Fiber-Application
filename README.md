@@ -3,8 +3,10 @@
 A working MVP for procurement coordination, client receivables and supplier payment
 operations. React + TypeScript, Express, and a persistent SQLite database. This
 application records externally executed payments; it does not send fiat funds.
-Fiber is isolated behind a disabled adapter because this repository has no verified
-SDK, node, network or asset configuration.
+Optional Fiber execution supports approved SUSD test-asset payments between two configured
+CKB testnet nodes. A real 2.00 SUSD transfer has been independently rechecked on both nodes;
+see the [P0 verification record](docs/fiber-p0-verification.md). This proves the controlled
+testnet route, not USD settlement, a production supplier route, or fiat conversion.
 
 ## Run locally
 
@@ -30,22 +32,38 @@ change the host name or port used in the browser. No Fiber secrets are needed.
 
 ## Working workflow
 
-1. Register a client and supplier. Record supplier currencies and accepted methods.
-2. Create an order with both quotations, their original currencies and a payment
-   deadline. The initial stages follow the supplied brief and can be edited in settings.
-3. Create incoming or outgoing payment obligations against the order. Create separate
-   obligations for instalments. References must be unique within the selected dataset.
-4. Request approval. An administrator or approver approves the record. Finance staff
-   record payment initiation **after** using the bank/provider, including its reference.
-5. Record receipt separately, then the amount that became usable. Partial receipts
-   leave an outstanding obligation even if the received portion is available.
-6. Record bank, intermediary, other and FX costs; reconcile observed amounts. Every
-   status or reconciliation change adds an audit entry with actor and dates.
-7. Review dashboard deadlines and filter analytics by requested date, currency,
-   counterparty country, order supplier/client, method and direction.
+For the focused hackathon example, select **Demo records → Supplier route demo →
+Load fictional example**. It compares one USD 9,800 obligation using explicitly
+estimated acquisition, funding, transfer, conversion and withdrawal costs. Missing
+costs remain unknown. No sample figures are treated as measured savings.
+See the [demo guide](docs/supplier-demo-guide.md), [six-area audit](docs/supplier-demo-audit.md),
+and [verification record](docs/supplier-demo-verification.md).
 
-An outgoing payment's “Received” stage means supplier receipt confirmation. It does
-not imply fiat conversion or independent usability. Employee observations are not
+1. Choose **Create order**. Select existing companies or add the client and supplier on
+   the same form. Currency preferences are reused. Leave unknown quotations blank.
+2. On the order, see both outstanding balances and choose **Prepare client payment**
+   or **Prepare supplier payment**. Review the suggested reference, currency, date and
+   unallocated quotation amount. Confirm that the amount is actually agreed and owed.
+3. **Prepare and request approval** saves the payment and requests approval together.
+   The approver opens it from their home work list and reviews the payee and amount.
+4. Finance opens **Record bank payment** after making the transfer externally. Review
+   the suggested amount, enter the bank reference, and confirm the observation.
+5. **Confirm amount received** asks for the observed amount and reuses the reference.
+   Partial receipt leaves the remainder owed. **Confirm funds usable** remains separate.
+6. For a difference or missing receipt, open the same payment. Record costs, fee terms
+   and evidence under **Check amounts**. Blank fees mean unknown; only enter zero if
+   checked. Cross-currency rates must be explicitly supplied.
+7. If the external result is uncertain, record that it needs checking. A replacement
+   can be prepared only after verified failure without payment. It needs a fresh approval;
+   original fees/history remain and the obligation is not counted twice.
+
+The home page shows role-appropriate approvals, deadlines, missing receipt confirmations,
+uncertain or failed transfers, and amount differences. The order and payment pages keep
+related actions together. See [journey changes and verification](docs/workflow-improvements.md).
+
+For manual payments, “Received” means employee-recorded supplier receipt. For Fiber,
+it means both nodes confirmed the same validated SUSD testnet payment. Neither implies
+fiat conversion, completed business reconciliation, or independent usability. Employee observations are not
 independent bank verification. “Available” means the employee recorded evidence of
 usable funds; an initiated or processing transfer never implies settlement.
 
@@ -105,9 +123,10 @@ do not place the database on an ephemeral container filesystem.
 ## Scope and limitations
 
 - Six fiat currencies: KES, USD, EUR, GBP, CNY (two decimals) and JPY (whole units).
-  No cross-currency totals or invented exchange quotes.
-- No bank API, wallet, FX service, credit facility, off-ramp, blockchain transaction
-  or supplier notification is executed. Verification evidence is entered as text;
+  SUSD is a separate test asset: two-decimal business amounts scale to eight-decimal
+  network units. No cross-currency totals or invented exchange quotes.
+- No bank API, user wallet provisioning, FX service, credit facility, off-ramp,
+  mainnet transfer, or supplier notification is executed. Manual verification evidence is entered as text;
   attachments and independent bank statement import are not implemented.
 - An obligation represents one tracked payment attempt, with one receipt and one
   availability observation. Amend observed amounts through reconciliation. For multiple
@@ -115,10 +134,10 @@ do not place the database on an ephemeral container filesystem.
 - An order's quote and recorded obligations are displayed separately. Quotation amounts
   do not automatically create payment obligations, and obligation totals are not capped
   at a quote. Confirm the allocation before creating another payment.
-- Failed payments remain outstanding. Cancel a failed attempt only after deciding how
-  its underlying obligation is handled; creating a replacement without cancelling the
-  failed obligation will double count it. Cancellation is a record decision, never an
-  external network cancellation. Fees already recorded remain in cost analytics.
+- Failed payments remain outstanding. The guided check/replacement flow requires an
+  employee to confirm failure without payment, then transfers the obligation to a new
+  attempt awaiting fresh approval atomically. This replacement action sends no funds.
+  Uncertain results block replacement; Fiber attempts must be checked by their recorded payment hash.
 - Draft terms are immutable after creation. Correct them by cancelling and replacing the
   draft; state events and reconciliation amendments are append-audited. Timestamp correction
   and general deletion are not exposed. History is application-controlled, not tamper-proof
@@ -129,4 +148,5 @@ do not place the database on an ephemeral container filesystem.
 
 See [architecture and calculations](docs/architecture.md),
 [Fiber integration boundary](docs/fiber-integration.md), and
-[initial repository inspection](docs/implementation-plan.md).
+[initial repository inspection](docs/implementation-plan.md), and
+[fee-responsibility rules and upgrade behavior](docs/fee-responsibility.md).

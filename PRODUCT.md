@@ -26,6 +26,10 @@ and mock payment confirmations. The brief explicitly requires working workflows.
 
 ## Design Principles
 
+The organising idea is client → Akeenah → supplier. Today, Orders and People are the
+three primary places to work. A record and its next action stay together; backend
+calculation and coordination support the employee’s decision.
+
 - Show the next useful action alongside the relevant evidence.
 - Preserve the distinction between approval, sending, receipt and availability.
 - Keep currencies and demo/live provenance visible.

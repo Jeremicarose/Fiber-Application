@@ -1,4 +1,6 @@
 import { AppError } from '../database.js';
+import { testnetConfig } from './fiber-testnet.js';
+
 export interface PaymentProvider {
   id: string;
   capabilities(): {
@@ -30,22 +32,34 @@ export class ManualPaymentProvider implements PaymentProvider {
   }
 }
 export class FiberPaymentProvider implements PaymentProvider {
-  id = 'fiber';
+  id = 'fiber_testnet';
   capabilities() {
+    const configured = !!testnetConfig();
     return {
       recordExternal: false,
       createRequest: false,
-      execute: false,
-      trackNetworkStatus: false,
-      reason:
-        'Unavailable: no installed and verified Fiber SDK, testnet node, asset configuration or funded channel. No Fiber transaction has been executed.',
+      execute: configured,
+      trackNetworkStatus: configured,
+      reason: configured
+        ? 'Configured for verified CKB testnet SUSD test payments only. Requires approval, creates/verifies a real invoice, and records only independently verified node status. Not USD settlement.'
+        : 'Fiber testnet execution is unavailable until verified sender/recipient nodes are configured on the server. Manual bank workflow remains available.',
     };
   }
   execute(): never {
-    throw new AppError(503, this.capabilities().reason);
+    const configured = !!testnetConfig();
+    throw new AppError(
+      configured ? 409 : 503,
+      configured
+        ? 'Select an approved SUSD test-asset payment and use the Fiber testnet execution action.'
+        : 'Fiber testnet execution is unavailable until verified sender/recipient nodes are configured on the server. Manual bank workflow remains available.',
+    );
   }
 }
 export const providers: PaymentProvider[] = [
   new ManualPaymentProvider(),
   new FiberPaymentProvider(),
 ];
+export function findProvider(id: string) {
+  if (id === 'fiber') return providers.find((p) => p.id === 'fiber_testnet');
+  return providers.find((p) => p.id === id);
+}

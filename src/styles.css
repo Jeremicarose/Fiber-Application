@@ -25,6 +25,47 @@
   --z-sticky: 10;
   --z-toast: 30;
 }
+.demo-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 24px;
+  margin: 24px 0;
+}
+.demo-summary > div {
+  display: grid;
+  gap: 8px;
+}
+.demo-summary strong {
+  font-size: 24px;
+}
+.demo-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.demo-route-editor {
+  margin: 20px 0;
+}
+.demo-estimate-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.demo-observation {
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+}
+.demo-observation code {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .demo-estimate-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 * {
   box-sizing: border-box;
 }
@@ -2033,4 +2074,297 @@ main#main-content:focus {
 .activity-list a {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+/* Task-first workflows reuse the workspace palette and native controls. */
+.more-details {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  margin: 20px 0;
+}
+.more-details > summary {
+  padding: 16px 20px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--primary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.more-content {
+  padding: 0 20px 20px;
+}
+.more-content > .form-grid {
+  margin-top: 10px;
+}
+.field-error {
+  color: var(--danger);
+  font-weight: 500;
+  font-size: 12px;
+}
+.field-error[hidden] {
+  display: none;
+}
+[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.next-step {
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  margin-bottom: 22px;
+}
+.next-step h2 {
+  font-size: 20px;
+}
+.next-step > p {
+  margin: 9px 0 20px;
+  color: var(--muted);
+}
+.next-step .field,
+.inline-contact .field {
+  margin-bottom: 16px;
+}
+.next-step .form-grid .field {
+  margin-bottom: 0;
+}
+.next-step .text-button {
+  display: block;
+  margin-top: 18px;
+  white-space: normal;
+  text-align: left;
+  font-size: 13px;
+  text-decoration: underline;
+}
+.contact-columns {
+  margin-top: 24px;
+  align-items: start;
+}
+.contact-section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.inline-contact {
+  padding: 16px;
+  background: var(--canvas);
+  border-radius: 7px;
+}
+.known-context {
+  background: var(--canvas);
+  padding: 16px;
+  border-radius: 6px;
+  line-height: 1.7;
+  margin: 14px 0 22px;
+  font-size: 13px;
+}
+.known-context > strong,
+.known-context > span {
+  display: block;
+}
+.known-context p {
+  margin: 7px 0;
+}
+.known-context a {
+  display: inline-block;
+  margin-right: 12px;
+  text-decoration: underline;
+}
+.embedded-composer {
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  margin-bottom: 22px;
+}
+.embedded-composer .record-form {
+  max-width: none;
+}
+.balance-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin: 18px 0 24px;
+}
+.balance-pair > div {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 0;
+}
+.balance-pair strong {
+  font-size: 24px;
+}
+.balance-pair > div > span {
+  font-size: 14px;
+  color: var(--muted);
+}
+.balance-pair small {
+  max-width: 40ch;
+  line-height: 1.65;
+}
+.work-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 22px;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.work-row:last-child {
+  border: 0;
+}
+.work-row:hover {
+  background: var(--canvas);
+  text-decoration: none;
+}
+.work-row > div:first-child {
+  flex: 1;
+}
+.work-row strong,
+.work-row small,
+.work-row > div > span {
+  display: block;
+}
+.work-row > div > span {
+  margin: 4px 0;
+  color: var(--muted);
+}
+.work-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--primary);
+  font-weight: 600;
+  max-width: 220px;
+}
+.work-amount {
+  text-align: right;
+  min-width: 130px;
+  font-variant-numeric: tabular-nums;
+}
+.conflict-review {
+  padding: 18px;
+  background: var(--primary-light);
+  border-radius: 8px;
+  margin: 15px 0;
+}
+.conflict-review p {
+  font-size: 13px;
+}
+.saved-notice {
+  padding: 14px;
+  background: var(--primary-light);
+  color: var(--primary);
+  margin: 15px 0;
+  border-radius: 6px;
+}
+.provenance {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+  margin: 0 0 20px;
+}
+.next-step input,
+.next-step select,
+.record-form input,
+.record-form select,
+.record-form textarea {
+  min-height: 42px;
+  font-size: 14px;
+}
+.next-step input[type='checkbox'],
+.record-form input[type='checkbox'] {
+  min-height: 16px;
+}
+.more-details form > .check {
+  margin-bottom: 18px;
+}
+.next-step .form-grid {
+  margin-bottom: 18px;
+}
+@media (max-width: 720px) {
+  .work-row {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 18px;
+    font-size: 13px;
+  }
+  .work-row > div:first-child {
+    flex-basis: 100%;
+  }
+  .work-amount {
+    min-width: 0;
+    text-align: left;
+  }
+  .work-action {
+    margin-left: auto;
+    max-width: 170px;
+    font-size: 12px;
+  }
+  .balance-pair {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .balance-pair > div + div {
+    border-top: 1px solid var(--line);
+  }
+  .next-step,
+  .embedded-composer {
+    padding: 18px;
+  }
+  .more-content {
+    padding: 0 16px 18px;
+  }
+  .next-step input,
+  .next-step select,
+  .next-step textarea,
+  .record-form input,
+  .record-form select,
+  .record-form textarea {
+    font-size: 16px;
+  }
+  .field > span {
+    font-size: 13px;
+  }
+  .form-actions {
+    flex-wrap: wrap;
+  }
+  .form-actions .button {
+    flex: 1;
+  }
+  .contact-columns {
+    grid-template-columns: 1fr;
+  }
+  .check {
+    font-size: 13px;
+  }
+  .contact-section + .contact-section {
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+  }
+  .provenance {
+    font-size: 12px;
+  }
+}
+.field input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  flex: 0 0 16px;
+  padding: 0;
+  margin-top: 3px;
+}
+.field .check {
+  align-items: flex-start;
+  line-height: 1.6;
+  min-width: 0;
+}
+.field .check > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

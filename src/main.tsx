@@ -1,35 +1,53 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import {
-  Activity,
-  ArrowDownLeft,
-  ArrowUpRight,
-  BarChart3,
-  Building2,
-  CheckCheck,
-  ChevronDown,
-  CircleHelp,
-  LayoutDashboard,
-  LogOut,
-  Package,
-  Settings,
-  Users,
-} from 'lucide-react';
+import { CheckCheck } from 'lucide-react';
 import type { Dataset, Snapshot, User } from '../shared/domain.js';
 import { api } from './api.js';
 import { ErrorBox, Field, SaveButton, form, useSave, type Context } from './ui.js';
-import {
-  Dashboard,
-  Payments,
-  Analytics,
-  Reconciliation,
-  Parties,
-  PartyDetail,
-  Orders,
-  OrderDetail,
-} from './views.js';
-import { PartyForm, OrderForm, PaymentForm, PaymentDetail, SettingsPage } from './forms.js';
+import { Payments, Analytics, Reconciliation } from './views.js';
+import { PartyForm, OrderForm, PaymentForm, SettingsPage } from './forms.js';
+import { SupplierDemo } from './supplier-demo.js';
+import { JourneySlide } from './journey-slide.js';
+import { showValidationError } from './ui.js';
+import { FlowMark, FlowShell, TodayDesk, OrdersDesk, PeopleDesk } from './desk.js';
 import './styles.css';
+import './desk.css';
+document.addEventListener(
+  'invalid',
+  (event) => {
+    const el = event.target;
+    if (
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLSelectElement ||
+      el instanceof HTMLTextAreaElement
+    )
+      showValidationError(el);
+  },
+  true,
+);
+document.addEventListener(
+  'change',
+  (event) => {
+    const el = event.target as HTMLElement;
+    const form = el.closest('form');
+    if (form) form.dataset.dirty = 'true';
+  },
+  true,
+);
+document.addEventListener(
+  'input',
+  (event) => {
+    const el = event.target as HTMLInputElement;
+    const form = el?.closest('form');
+    if (form) form.dataset.dirty = 'true';
+    if (el?.validity?.valid) {
+      el.removeAttribute('aria-invalid');
+      const slot = el.closest('.field')?.querySelector('[data-field-error]') as HTMLElement | null;
+      if (slot) slot.hidden = true;
+    }
+  },
+  true,
+);
 
 function Auth({ onLogin }: { onLogin: (user: User, dataset?: Dataset) => void }) {
   const [setup, setSetup] = useState<boolean | null>(null);
@@ -45,7 +63,7 @@ function Auth({ onLogin }: { onLogin: (user: User, dataset?: Dataset) => void })
       <section className="auth-brand">
         <div className="brand">
           <span className="brand-icon">
-            <Activity size={23} />
+            <FlowMark />
           </span>
           <span>
             Akeenah <b>Flow</b>
@@ -54,21 +72,24 @@ function Auth({ onLogin }: { onLogin: (user: User, dataset?: Dataset) => void })
         <div>
           <span className="auth-kicker">Payment operations</span>
           <h1>
-            Every payment.
-            <br />A clearer picture.
+            Client payments.
+            <br />
+            Supplier payments.
+            <br />
+            One shared record.
           </h1>
           <p>
-            Bring your orders, client payments and supplier obligations into one working record.
+            Track what clients owe, coordinate supplier payments, and record what actually arrived.
           </p>
           <div className="auth-principles">
             <span>
-              <CheckCheck size={18} /> Follow funds from request to availability
+              <CheckCheck size={18} /> Start with an order and its companies
             </span>
             <span>
-              <CheckCheck size={18} /> Understand recorded costs and delays
+              <CheckCheck size={18} /> See the next action for each payment
             </span>
             <span>
-              <CheckCheck size={18} /> Keep settlement evidence together
+              <CheckCheck size={18} /> Keep receipts, fees and history together
             </span>
           </div>
         </div>
@@ -145,16 +166,6 @@ function Auth({ onLogin }: { onLogin: (user: User, dataset?: Dataset) => void })
     </main>
   );
 }
-const nav = [
-  { path: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-  { path: 'orders', label: 'Orders', icon: Package },
-  { path: 'clients', label: 'Clients', icon: Users },
-  { path: 'suppliers', label: 'Suppliers', icon: Building2 },
-  { path: 'incoming', label: 'Incoming payments', icon: ArrowDownLeft },
-  { path: 'outgoing', label: 'Supplier payments', icon: ArrowUpRight },
-  { path: 'analytics', label: 'Analytics', icon: BarChart3 },
-  { path: 'reconciliation', label: 'Reconciliation', icon: CheckCheck },
-];
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -172,6 +183,9 @@ function App() {
     const change = () => {
       setRoute(location.hash.slice(1) || 'dashboard');
       window.scrollTo(0, 0);
+      requestAnimationFrame(() =>
+        document.getElementById('main-content')?.focus({ preventScroll: true }),
+      );
     };
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
@@ -189,7 +203,7 @@ function App() {
     return () => window.removeEventListener('session-expired', expire);
   }, []);
   const reload = useCallback(async () => {
-    const result = await api<Snapshot>(`/snapshot?dataset=${dataset}`);
+    const result = await api<Snapshot>(`/desk?dataset=${dataset}`);
     if (currentDataset.current === dataset) {
       setData(result);
       setError('');
@@ -199,7 +213,7 @@ function App() {
     if (user) {
       let active = true;
       setData(null);
-      api<Snapshot>(`/snapshot?dataset=${dataset}`)
+      api<Snapshot>(`/desk?dataset=${dataset}`)
         .then((r) => {
           if (active) {
             setData(r);
@@ -213,6 +227,37 @@ function App() {
         active = false;
       };
     }
+  }, [user, dataset]);
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    let pending = false;
+    const refresh = async () => {
+      if (pending || document.hidden || document.querySelector('form[data-dirty="true"]')) return;
+      pending = true;
+      try {
+        const result = await api<Snapshot>(`/desk?dataset=${dataset}`);
+        if (
+          active &&
+          currentDataset.current === dataset &&
+          !document.querySelector('form[data-dirty="true"]')
+        ) {
+          setData(result);
+          setError('');
+        }
+      } catch {
+        /* Keep saved data visible. The next explicit save still validates versions. */
+      } finally {
+        pending = false;
+      }
+    };
+    const timer = setInterval(() => void refresh(), 30000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
   }, [user, dataset]);
   useEffect(() => {
     if (!notice) return;
@@ -241,7 +286,14 @@ function App() {
   const [page, id, edit] = route.split('?')[0].split('/');
   const context: Context | null = data ? { data, user, dataset, reload, notify: setNotice } : null;
   let content: React.ReactNode;
-  if (!context)
+  if (!context && error)
+    content = (
+      <section className="workspace-unavailable">
+        <h1>Your workspace couldn’t be loaded</h1>
+        <p>Use Refresh workspace to try again. Refreshing does not change your saved records.</p>
+      </section>
+    );
+  else if (!context)
     content = (
       <div className="loading-page" role="status">
         <div className="skeleton title" />
@@ -250,8 +302,9 @@ function App() {
         Loading workspace records…
       </div>
     );
-  else if (page === 'dashboard' || !page) content = <Dashboard {...context} />;
-  else if (page === 'clients' || page === 'suppliers')
+  else if (page === 'dashboard' || page === 'today' || !page)
+    content = <TodayDesk key={`today-${dataset}`} {...context} />;
+  else if (page === 'people' || page === 'clients' || page === 'suppliers')
     content =
       id === 'new' || edit === 'edit' ? (
         <PartyForm
@@ -260,31 +313,29 @@ function App() {
           kind={page === 'clients' ? 'client' : 'supplier'}
           id={id === 'new' ? undefined : id}
         />
-      ) : id ? (
-        <PartyDetail {...context} id={id} />
       ) : (
-        <Parties {...context} kind={page === 'clients' ? 'client' : 'supplier'} />
+        <PeopleDesk key={`people-${dataset}`} {...context} initialParty={id} />
       );
   else if (page === 'orders')
     content =
       id === 'new' || edit === 'edit' ? (
         <OrderForm key={route} {...context} id={id === 'new' ? undefined : id} />
-      ) : id ? (
-        <OrderDetail {...context} id={id} />
       ) : (
-        <Orders {...context} />
+        <OrdersDesk key={`orders-${dataset}`} {...context} initialOrder={id} />
       );
   else if (page === 'payments')
     content =
       id === 'new' ? (
         <PaymentForm key={route} {...context} />
       ) : (
-        <PaymentDetail key={route} {...context} id={id} />
+        <TodayDesk key={`today-${dataset}`} {...context} initialPayment={id} />
       );
   else if (page === 'incoming' || page === 'outgoing')
     content = <Payments key={page} {...context} direction={page} />;
   else if (page === 'analytics') content = <Analytics {...context} />;
   else if (page === 'reconciliation') content = <Reconciliation {...context} />;
+  else if (page === 'supplier-demo') content = <SupplierDemo {...context} />;
+  else if (page === 'journey-slide') content = <JourneySlide />;
   else if (page === 'settings') content = <SettingsPage {...context} />;
   else
     content = (
@@ -293,173 +344,36 @@ function App() {
         <a href="#dashboard">Return to overview</a>
       </div>
     );
+  if (page === 'journey-slide') return <>{content}</>;
   return (
-    <div className="app-shell">
-      <a
-        className="skip-link"
-        href="#main-content"
-        onClick={(e) => {
-          e.preventDefault();
-          document.getElementById('main-content')?.focus();
-        }}
-      >
-        Skip to content
-      </a>
-      <aside className="sidebar">
-        <a href="#dashboard" className="brand">
-          <span className="brand-icon">
-            <Activity size={22} />
-          </span>
-          <span>
-            Akeenah <b>Flow</b>
-          </span>
-        </a>
-        <div className="workspace-name">
-          <span className="company-mark">AG</span>
-          <div>
-            <strong>Akeenah Group</strong>
-            <small>Payment operations</small>
-          </div>
-          <ChevronDown size={14} aria-hidden />
-        </div>
-        <nav aria-label="Main navigation">
-          <span className="nav-label">Workspace</span>
-          {nav.map(({ path, label, icon: Icon }, i) => (
-            <React.Fragment key={path}>
-              {i === 4 && <span className="nav-label">Payments & reporting</span>}
-              <a
-                href={`#${path}`}
-                className={page === path ? 'active' : ''}
-                aria-current={page === path ? 'page' : undefined}
-              >
-                <Icon size={18} strokeWidth={1.7} />
-                {label}
-                {path === 'outgoing' && data && (
-                  <span className="nav-count">
-                    {
-                      data.payments.filter(
-                        (p) => p.direction === 'outgoing' && p.status === 'awaiting_approval',
-                      ).length
-                    }
-                  </span>
-                )}
-              </a>
-            </React.Fragment>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <a href="#settings">
-            <Settings size={18} />
-            Workspace settings
-          </a>
-          <div className="mode-control">
-            <label htmlFor="dataset">Record source</label>
-            <select
-              aria-label="Record source"
-              id="dataset"
-              value={dataset}
-              onChange={(e) => {
-                const d = e.target.value as Dataset;
-                setDataset(d);
-                localStorage.setItem('af_dataset', d);
-                location.hash = 'dashboard';
-              }}
-            >
-              <option value="live">Live business records</option>
-              <option value="demo">Demo workspace</option>
-            </select>
-          </div>
-          <div className="user-profile">
-            <span className="avatar">
-              {user.name
-                .split(' ')
-                .map((n) => n[0])
-                .slice(0, 2)
-                .join('')}
-            </span>
-            <div>
-              <strong>{user.name}</strong>
-              <small>{user.role === 'admin' ? 'Administrator' : user.role}</small>
-            </div>
-            <button
-              className="icon-button"
-              aria-label="Sign out"
-              onClick={async () => {
-                try {
-                  await api('/auth/logout', {});
-                  setUser(null);
-                  setData(null);
-                } catch (e) {
-                  setError((e as Error).message);
-                }
-              }}
-            >
-              <LogOut size={17} />
-            </button>
-          </div>
-        </div>
-      </aside>
-      <div className="workspace">
-        <div className="topbar">
-          <div>
-            <span className="workspace-dot" />
-            Operations workspace<span className="topbar-divider">/</span>
-            <span>
-              {nav.find((n) => n.path === page)?.label ||
-                (page === 'settings' ? 'Settings' : 'Record details')}
-            </span>
-          </div>
-          <a href="#settings" className="help-link">
-            <CircleHelp size={16} />
-            Workspace guide
-          </a>
-        </div>
-        {dataset === 'demo' && (
-          <div className="demo-banner">
-            <span>
-              <strong>Demo workspace</strong> All records are fictional. No payments have been
-              executed.
-            </span>
-            <button
-              onClick={() => {
-                setDataset('live');
-                localStorage.setItem('af_dataset', 'live');
-                location.hash = 'dashboard';
-              }}
-            >
-              Switch to live records <ArrowUpRight size={13} />
-            </button>
-          </div>
-        )}
-        <main id="main-content" tabIndex={-1}>
-          <ErrorBox error={error} />
-          {error && (
-            <button
-              className="button"
-              onClick={() => void reload().catch((e) => setError(e.message))}
-            >
-              Reload records
-            </button>
-          )}
-          {content}
-        </main>
-        <footer className="page-footer">
-          <span>
-            Akeenah Flow ·{' '}
-            {dataset === 'demo'
-              ? 'Fictional demonstration data'
-              : 'Employee-recorded business data'}
-          </span>
-          <span>Dates and times shown in UTC</span>
-        </footer>
-      </div>
-      {notice && (
-        <div className="toast" role="status">
-          <CheckCheck size={18} />
-          {notice}
-        </div>
+    <FlowShell
+      user={user}
+      data={data}
+      dataset={dataset}
+      route={route}
+      notice={notice}
+      onDataset={(d) => {
+        setDataset(d);
+        localStorage.setItem('af_dataset', d);
+        location.hash = 'today';
+      }}
+      onLogout={() =>
+        void api('/auth/logout', {})
+          .then(() => {
+            setUser(null);
+            setData(null);
+          })
+          .catch((e) => setError(e.message))
+      }
+    >
+      <ErrorBox error={error} />
+      {error && (
+        <button className="button" onClick={() => void reload().catch((e) => setError(e.message))}>
+          Refresh workspace
+        </button>
       )}
-    </div>
+      {content}
+    </FlowShell>
   );
 }
 class Boundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {

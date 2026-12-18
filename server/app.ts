@@ -1,6 +1,7 @@
-import express, { type ErrorRequestHandler } from 'express';
+import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { buildDesk } from '../shared/desk.js';
 import { type User } from '../shared/domain.js';
 import { AppError, audit, insert, snapshot, transaction, type DB } from './database.js';
 import { accountSchema, dataset } from './validation.js';
@@ -18,9 +19,19 @@ import {
   saveOrder,
   saveParty,
   transitionPayment,
+  paymentPreparation,
+  suggestedReference,
+  reviewPayment,
+  replaceFailedPayment,
 } from './service.js';
-import { providers } from './providers/index.js';
+import { providers, findProvider } from './providers/index.js';
+import {
+  executeFiberTestnetPayment,
+  refreshFiberPaymentStatus,
+} from './providers/fiber-executor.js';
+import { recordedMutation, recordedAsyncMutation } from './requests.js';
 import { seedDemo } from './seed.js';
+import { mountSupplierDemo } from './supplier-demo-routes.js';
 export function createApp(
   db: DB,
   options: { origin: string; secure: boolean; production?: boolean },
@@ -105,6 +116,7 @@ export function createApp(
     res.json({ user });
   });
   app.use('/api', auth(db));
+  mountSupplierDemo(app, db);
   app.get('/api/auth/me', (_req, res) => res.json({ user: res.locals.user }));
   app.post('/api/auth/logout', (req, res) => {
     db.prepare('DELETE FROM sessions WHERE hash=?').run(sessionHash(req));
@@ -116,6 +128,10 @@ export function createApp(
     });
     res.json({ ok: true });
   });
+  app.get('/api/desk', (req, res) => {
+    const data = snapshot(db, dataset.parse(req.query.dataset || 'live'));
+    res.json({ ...data, desk: buildDesk(data, (res.locals.user as User).role) });
+  });
   app.get('/api/snapshot', (req, res) =>
     res.json(snapshot(db, dataset.parse(req.query.dataset || 'live'))),
   );
@@ -123,30 +139,121 @@ export function createApp(
     res.json(providers.map((p) => ({ id: p.id, ...p.capabilities() }))),
   );
   app.post('/api/providers/:provider/execute', requireRole('admin', 'finance'), (req, _res) => {
-    const provider = providers.find((p) => p.id === req.params.provider);
+    const provider = findProvider(req.params.provider);
     if (!provider) throw new AppError(404, 'Provider not found.');
     provider.execute();
   });
-  app.post('/api/parties', requireRole('admin', 'finance'), (req, res) =>
-    res.status(201).json(saveParty(db, req.body, res.locals.user)),
+  app.post('/api/payments/:id/fiber/execute', requireRole('admin', 'finance'), async (req, res) => {
+    const body = z.object({ version: z.number().int().positive() }).strict().parse(req.body);
+    const result = await recordedAsyncMutation(
+      db,
+      res.locals.user,
+      req.method + ' ' + req.path,
+      req.body,
+      req.get('Idempotency-Key'),
+      async () =>
+        executeFiberTestnetPayment(db, req.params.id as string, res.locals.user, body.version),
+    );
+    res.json(result);
+  });
+  app.post('/api/payments/:id/fiber/refresh', requireRole('admin', 'finance'), async (req, res) => {
+    const body = z.object({ version: z.number().int().positive() }).strict().parse(req.body);
+    const result = await recordedAsyncMutation(
+      db,
+      res.locals.user,
+      req.method + ' ' + req.path,
+      req.body,
+      req.get('Idempotency-Key'),
+      async () =>
+        refreshFiberPaymentStatus(db, req.params.id as string, res.locals.user, body.version),
+    );
+    res.json(result);
+  });
+  const mutate = async (req: Request, res: Response, perform: () => unknown) =>
+    res.json(
+      await recordedMutation(
+        db,
+        res.locals.user,
+        req.method + ' ' + req.path,
+        req.body,
+        req.get('Idempotency-Key'),
+        perform,
+      ),
+    );
+  app.get('/api/references/:kind', (req, res) => {
+    const kind = z.enum(['orders', 'payments']).parse(req.params.kind);
+    res.json({
+      reference: suggestedReference(db, kind, dataset.parse(req.query.dataset || 'live')),
+    });
+  });
+  app.get('/api/orders/:id/preparation', (req, res) =>
+    res.json(
+      paymentPreparation(
+        db,
+        req.params.id as string,
+        z.enum(['incoming', 'outgoing']).parse(req.query.direction),
+        dataset.parse(req.query.dataset),
+      ),
+    ),
   );
-  app.put('/api/parties/:id', requireRole('admin', 'finance'), (req, res) =>
-    res.json(saveParty(db, req.body, res.locals.user, req.params.id as string)),
+  app.post('/api/parties', requireRole('admin', 'finance'), async (req, res) => {
+    res.status(201);
+    await mutate(req, res, () => saveParty(db, req.body, res.locals.user));
+  });
+  app.put(
+    '/api/parties/:id',
+    requireRole('admin', 'finance'),
+    async (req, res) =>
+      await mutate(req, res, () =>
+        saveParty(db, req.body, res.locals.user, req.params.id as string),
+      ),
   );
-  app.post('/api/orders', requireRole('admin', 'finance'), (req, res) =>
-    res.status(201).json(saveOrder(db, req.body, res.locals.user)),
+  app.post('/api/orders', requireRole('admin', 'finance'), async (req, res) => {
+    res.status(201);
+    await mutate(req, res, () => saveOrder(db, req.body, res.locals.user));
+  });
+  app.put(
+    '/api/orders/:id',
+    requireRole('admin', 'finance'),
+    async (req, res) =>
+      await mutate(req, res, () =>
+        saveOrder(db, req.body, res.locals.user, req.params.id as string),
+      ),
   );
-  app.put('/api/orders/:id', requireRole('admin', 'finance'), (req, res) =>
-    res.json(saveOrder(db, req.body, res.locals.user, req.params.id as string)),
+  app.post('/api/payments', requireRole('admin', 'finance'), async (req, res) => {
+    res.status(201);
+    await mutate(req, res, () => createPayment(db, req.body, res.locals.user));
+  });
+  app.post(
+    '/api/payments/:id/transition',
+    async (req, res) =>
+      await mutate(req, res, () =>
+        transitionPayment(db, req.params.id as string, req.body, res.locals.user),
+      ),
   );
-  app.post('/api/payments', requireRole('admin', 'finance'), (req, res) =>
-    res.status(201).json(createPayment(db, req.body, res.locals.user)),
+  app.put(
+    '/api/payments/:id/reconciliation',
+    requireRole('admin', 'finance'),
+    async (req, res) =>
+      await mutate(req, res, () =>
+        reconcilePayment(db, req.params.id as string, req.body, res.locals.user),
+      ),
   );
-  app.post('/api/payments/:id/transition', (req, res) =>
-    res.json(transitionPayment(db, req.params.id as string, req.body, res.locals.user)),
+  app.post(
+    '/api/payments/:id/review',
+    requireRole('admin', 'finance'),
+    async (req, res) =>
+      await mutate(req, res, () =>
+        reviewPayment(db, req.params.id as string, req.body, res.locals.user),
+      ),
   );
-  app.put('/api/payments/:id/reconciliation', requireRole('admin', 'finance'), (req, res) =>
-    res.json(reconcilePayment(db, req.params.id as string, req.body, res.locals.user)),
+  app.post(
+    '/api/payments/:id/replacement',
+    requireRole('admin', 'finance'),
+    async (req, res) =>
+      await mutate(req, res, () =>
+        replaceFailedPayment(db, req.params.id as string, req.body, res.locals.user),
+      ),
   );
   app.get('/api/users', requireRole('admin'), (_req, res) =>
     res.json(db.prepare('SELECT id,name,email,role FROM users ORDER BY name').all()),
@@ -194,18 +301,24 @@ export function createApp(
   const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
     if (error instanceof z.ZodError) {
       res.status(400).json({
-        error: error.issues.map((i) => `${i.path.join('.') || 'Record'}: ${i.message}`).join(' '),
+        error: 'Check the highlighted information. Your entries have been kept.',
+        fields: Object.fromEntries(error.issues.map((i) => [i.path.join('.'), i.message])),
       });
       return;
     }
     if (error instanceof AppError) {
-      res.status(error.status).json({ error: error.message });
+      res.status(error.status).json({ error: error.message, fields: error.fields });
       return;
     }
     if (String(error.message).includes('UNIQUE constraint failed')) {
-      res
-        .status(409)
-        .json({ error: 'That reference or email already exists. Choose a unique value.' });
+      res.status(409).json({
+        error:
+          'That reference or email already exists. Open the existing record or use a different reference.',
+        fields: {
+          reference: 'This reference is already used.',
+          email: 'Check whether this email is already registered.',
+        },
+      });
       return;
     }
     if (error instanceof SyntaxError && 'body' in error) {
@@ -214,7 +327,8 @@ export function createApp(
     }
     console.error('Request failed:', error);
     res.status(500).json({
-      error: 'The server could not save this change. No success has been recorded. Please retry.',
+      error:
+        'We could not confirm whether this change was saved. Check the record before trying again; resubmitting the same information will not create another action.',
     });
   };
   app.use(handleError);

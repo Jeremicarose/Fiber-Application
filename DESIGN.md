@@ -1,32 +1,52 @@
-# Akeenah Flow interface
+# Akeenah Flow payment desk
 
-## Context
+## Product idea
 
-A finance employee reviews supplier obligations on a laptop in a brightly lit
-Nairobi office, often comparing the screen with bank statements. A light surface,
-strong text contrast and compact tables support that task.
+Client → Akeenah → supplier. The interface explains the business relationship and
+puts the next decision beside its record. Primary navigation is **Today, Orders,
+People**. Reporting, reconciliation, settings and demonstrations are secondary tools.
+Do not reintroduce a large module sidebar or a dashboard of decorative metrics.
 
-## Strategy
+## Working surfaces
 
-Restrained. White content, neutral background, muted teal for selection and primary
-actions. The seed hue is 200 degrees; state colors have named roles.
+- Today: server-prioritised work list on the left, selected payment on the right.
+  Separate actionable work from waiting. Keep the list visible while completing an action.
+- Orders: searchable case files with the three-party flow, each currency's obligation,
+  in-place payment preparation, quotations and history.
+- People: one directory for clients and suppliers, with balances and associated orders.
+- Phones: list first, then selected detail, with a clear return action and bottom navigation.
+- Search: an accessible workspace search, also available through Cmd/Ctrl+K.
 
-## Tokens
+## Visual identity
 
-Use OKLCH tokens in src/styles.css. Primary: oklch(0.43 0.075 200), ink:
-oklch(0.25 0.015 200), muted: oklch(0.46 0.015 200), canvas: oklch(0.975 0 0).
-Amber indicates attention; red indicates failure; green indicates availability.
-Status text accompanies every color.
+Restrained teal on white and slightly tinted neutral surfaces. The mark's three bars
+refer to the parties in the procurement flow. Use the established OKLCH tokens in
+src/styles.css, with the desk structure in src/desk.css.
 
-## Typography and layout
+Primary: oklch(0.43 0.075 200). Ink: oklch(0.25 0.015 200). Muted:
+oklch(0.46 0.015 200). State colours have named meanings and text labels.
+No invented savings, simulated provider confirmations, gradient decoration or card grids.
 
-System sans; tabular numerals for money; 14px body, 13px labels, 28px page titles.
-240px sidebar, restrained page widths, thin table rules, 10px panel corners.
-Forms are pages, not modal dialogs. On small screens navigation wraps and tables
-scroll within labelled regions; forms become single column.
+## Typography and spacing
 
-## Interaction
+One system sans family; tabular money. Desktop page title 32px, case title 25px,
+working action 19px. Routine text 12–14px with clear contrast; form inputs reach 16px
+on phones. Small labels support the action rather than competing with it.
 
-Native fields, explicit labels, visible focus, persistent error messages, disabled
-save buttons during requests, status feedback. Motion is limited to 160ms state
-transitions, disabled for reduced-motion users.
+The top bar replaces the old sidebar. Desktop uses a bounded two-pane workspace with
+independent scrolling, preserving context. Panels use thin rules and 6–12px corners.
+Mobile uses the full width and natural page scrolling.
+
+## Interaction details
+
+- One current action, supporting facts in deliberate tabs/disclosures.
+- Financial confirmation stays explicit; suggested values are visible and editable.
+- Unsaved fields survive switching records within the desk. Background reads pause
+  while forms are dirty. Leaving a workspace with unfinished input asks before discarding it.
+- Required-field errors appear beside the control. Saved results update stages and balances.
+- Keyboard focus follows the selected record. Search supports Escape and Cmd/Ctrl+K.
+- Reduced motion is respected. Short state transitions only; no decorative animation.
+
+See docs/revamp/prompt.md for the implemented brief and docs/revamp/research.md for
+source-grounded references. An attractive interface is not evidence of faster real-world
+work; record observed task reductions and test results separately.

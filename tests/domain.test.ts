@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   convert,
+  money,
+  FEE_FIELDS,
   outstanding,
   reconcile,
   summarize,
@@ -9,6 +11,12 @@ import {
   type Payment,
 } from '../shared/domain.js';
 const payment = (changes: Partial<Payment> = {}): Payment => ({
+  knownFees: [...FEE_FIELDS],
+  obligationConfirmedAt: null,
+  outcomeUncertain: false,
+  failureVerified: false,
+  reviewNote: '',
+  replacesPaymentId: null,
   id: 'p',
   reference: 'P1',
   orderId: 'o',
@@ -27,7 +35,22 @@ const payment = (changes: Partial<Payment> = {}): Payment => ({
   fxCostMinor: 0,
   otherFeeMinor: 0,
   deductedFeeMinor: 0,
+  feeResponsibility: 'unconfirmed',
+  recipientFeeMinor: 0,
+  feeAgreementNote: '',
   fxRate: '1',
+  fiberPaymentHash: null,
+  fiberAsset: null,
+  fiberNetwork: null,
+  fiberAmountUnits: null,
+  fiberSenderStatus: null,
+  fiberRecipientStatus: null,
+  fiberFeeUnits: null,
+  fiberSenderNodeId: null,
+  fiberRecipientNodeId: null,
+  fiberCheckedAt: null,
+  fiberLastError: null,
+  fiberExecutionState: 'none',
   dueDate: '2020-01-05',
   requestedAt: '2020-01-01T00:00:00.000Z',
   approvedAt: null,
@@ -65,7 +88,30 @@ test('initiation alone never clears an obligation; confirmed partial receipt lea
   assert.equal(outstanding(payment({ status: 'failed' })), 10000);
   assert.equal(outstanding(payment({ status: 'cancelled' })), 0);
 });
-test('FX receipt and deducted fees settle the corresponding source-currency obligation', () => {
+test('supplier is still owed deducted charges when no agreement allows a net payment', () => {
+  const p = payment({
+    direction: 'outgoing',
+    status: 'available',
+    expectedMinor: 100000,
+    initiatedMinor: 100000,
+    bankFeeMinor: 24500,
+    deductedFeeMinor: 24500,
+    receivedMinor: 75500,
+    usableMinor: 75500,
+  });
+  assert.equal(
+    reconcile(p).receivedDifference,
+    0,
+    'The bank transfer itself matches its deductions.',
+  );
+  assert.equal(
+    outstanding(p),
+    24500,
+    'Transfer deductions do not automatically settle the supplier obligation.',
+  );
+  assert.equal(summarize([p]).currencies[0].outgoing, 24500);
+});
+test('FX receipt and explicitly recipient-borne fees settle the corresponding obligation', () => {
   const p = payment({
     status: 'received',
     settlementCurrency: 'KES',
@@ -75,10 +121,14 @@ test('FX receipt and deducted fees settle the corresponding source-currency obli
     deductedFeeMinor: 200,
     bankFeeMinor: 200,
     fxCostMinor: 300,
+    feeResponsibility: 'recipient',
+    recipientFeeMinor: 200,
+    feeAgreementNote: 'Recipient accepted deductions in the signed payment terms.',
   });
   assert.equal(outstanding(p), 0);
   assert.equal(reconcile(p).predicted, 1274000);
   assert.equal(reconcile(p).receivedDifference, 0); // FX cost must not be deducted a second time.
+  assert.equal(outstanding({ ...p, feeResponsibility: 'sender' }), 200);
 });
 test('reconciliation distinguishes missing evidence from measured differences', () => {
   assert.equal(reconcile(payment()).receivedDifference, null);
@@ -121,4 +171,31 @@ test('analytics groups unlike currencies and uses only complete, uncancelled tim
   assert.deepEqual(result.settlement, { value: 48, samples: 1 });
   assert.deepEqual(result.initiation, { value: 2, samples: 1 });
   assert.deepEqual(result.availability, { value: null, samples: 0 });
+});
+
+test('unknown costs stay unknown; an explicitly reported zero is a measured observation', () => {
+  const unknown = payment({
+    knownFees: [],
+    bankFeeMinor: 0,
+    intermediaryFeeMinor: 0,
+    fxCostMinor: 0,
+    otherFeeMinor: 0,
+    deductedFeeMinor: 0,
+  });
+  const incomplete = summarize([unknown]).currencies[0];
+  assert.equal(incomplete.bank, null);
+  assert.equal(incomplete.fx, null);
+  assert.equal(incomplete.charges, null);
+  assert.equal(incomplete.averageCost, null);
+  assert.equal(incomplete.unknownCosts, 1);
+  const reported = { ...unknown, knownFees: [...FEE_FIELDS] };
+  const complete = summarize([reported]).currencies[0];
+  assert.equal(complete.charges, 0);
+  assert.equal(complete.averageCost, 0);
+  assert.equal(complete.completeCosts, 1);
+  assert.equal(summarize([unknown, reported]).currencies[0].completeCosts, 1);
+});
+
+test('test-asset amounts render without treating their symbol as an ISO fiat currency', () => {
+  assert.match(money(123400, 'SUSD'), /SUSD \(test\).*1,234\.00/);
 });

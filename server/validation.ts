@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { CURRENCIES, METHODS, STATUSES } from '../shared/domain.js';
+import { CURRENCIES, FEE_RESPONSIBILITIES, METHODS, STATUSES } from '../shared/domain.js';
 export const text = z.string().trim().min(1).max(200);
 export const note = z.string().trim().max(4000).default('');
 export const currency = z.enum(CURRENCIES);
 export const dataset = z.enum(['live', 'demo']);
 export const amount = z
   .string()
-  .regex(/^\d{1,12}(?:\.\d{1,2})?$/, 'Enter a non-negative amount, up to two decimal places.');
+  .regex(/^\d{1,12}(?:\.\d{1,8})?$/, 'Enter a non-negative amount with valid decimal places.');
 export const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -61,15 +61,34 @@ export const partySchema = z
   });
 export const orderSchema = z
   .object({
-    reference: text,
+    reference: text.optional(),
     description: text,
-    clientId: text,
-    supplierId: text,
+    clientId: text.optional(),
+    newClient: z
+      .object({
+        name: text,
+        country: text,
+        currency,
+        email: z.union([z.email(), z.literal('')]).default(''),
+      })
+      .strict()
+      .optional(),
+    supplierId: text.optional(),
+    newSupplier: z
+      .object({
+        name: text,
+        country: text,
+        currency,
+        method: z.enum(METHODS),
+        email: z.union([z.email(), z.literal('')]).default(''),
+      })
+      .strict()
+      .optional(),
     clientCurrency: currency,
     supplierCurrency: currency,
-    clientQuote: amount,
-    supplierQuote: amount,
-    expectedDate: date,
+    clientQuote: amount.nullable(),
+    supplierQuote: amount.nullable(),
+    expectedDate: z.union([date, z.literal('')]).default(''),
     stage: text,
     notes: note,
     dataset,
@@ -78,13 +97,19 @@ export const orderSchema = z
   .strict();
 export const paymentSchema = z
   .object({
-    reference: text,
+    reference: text.optional(),
     orderId: text,
     direction: z.enum(['incoming', 'outgoing']),
     currency,
     settlementCurrency: currency,
     method: z.enum(METHODS),
     expected: amount,
+    confirmObligation: z.literal(true, {
+      error: 'Confirm that this amount is owed; a quotation alone is not a debt.',
+    }),
+    submitForApproval: z.boolean().default(false),
+    confirmAdditional: z.boolean().default(false),
+    orderVersion: z.number().int().positive().optional(),
     dueDate: date,
     requestedAt: timestamp,
     notes: note,
@@ -99,7 +124,8 @@ export const transitionSchema = z
   .object({
     status: z.enum(STATUSES),
     version: z.number().int().positive(),
-    occurredAt: timestamp,
+    occurredAt: timestamp.optional(),
+    confirmed: z.literal(true, { error: 'Confirm this event from the available evidence.' }),
     transactionRef: z.string().trim().max(200).default(''),
     amount: amount.optional(),
     note,
@@ -108,11 +134,14 @@ export const transitionSchema = z
 export const reconciliationSchema = z
   .object({
     version: z.number().int().positive(),
-    bankFee: amount,
-    intermediaryFee: amount,
-    fxCost: amount,
-    otherFee: amount,
-    deductedFee: amount,
+    bankFee: amount.nullable(),
+    intermediaryFee: amount.nullable(),
+    fxCost: amount.nullable(),
+    otherFee: amount.nullable(),
+    deductedFee: amount.nullable(),
+    feeResponsibility: z.enum(FEE_RESPONSIBILITIES),
+    recipientFee: amount.default('0'),
+    feeAgreementNote: note,
     fxRate: z
       .string()
       .regex(/^\d{1,8}(?:\.\d{1,8})?$/)
@@ -132,5 +161,21 @@ export const accountSchema = z
       .transform((v) => v.toLowerCase()),
     password: z.string().min(12).max(128),
     role: z.enum(['admin', 'finance', 'approver']).default('finance'),
+  })
+  .strict();
+
+export const reviewSchema = z
+  .object({
+    version: z.number().int().positive(),
+    outcome: z.enum(['uncertain', 'still_processing', 'not_sent']),
+    confirmed: z.literal(true),
+    note: z.string().trim().min(5).max(4000),
+  })
+  .strict();
+export const replacementSchema = z
+  .object({
+    version: z.number().int().positive(),
+    confirmed: z.literal(true),
+    note: z.string().trim().min(5).max(4000),
   })
   .strict();

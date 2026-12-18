@@ -100,6 +100,7 @@ test('authenticated operations persist and enforce the full payment workflow', a
       await admin.post('/api/orders').set('Origin', origin).send(orderInput).expect(201)
     ).body;
     const input = {
+      confirmObligation: true,
       reference: 'PAY-1',
       orderId: order.id,
       direction: 'outgoing',
@@ -117,7 +118,12 @@ test('authenticated operations persist and enforce the full payment workflow', a
     await t.test(
       'duplicate references, mixed datasets, mismatched quotation currencies and invented methods fail',
       async () => {
-        await admin.post('/api/payments').set('Origin', origin).send(input).expect(409);
+        await admin.post('/api/payments').set('Origin', origin).send(input).expect(201); // Same request replays without creating a second obligation.
+        await admin
+          .post('/api/payments')
+          .set('Origin', origin)
+          .send({ ...input, expected: '81' })
+          .expect(409);
         await admin
           .post('/api/payments')
           .set('Origin', origin)
@@ -141,6 +147,7 @@ test('authenticated operations persist and enforce the full payment workflow', a
       },
     );
     const event = (status: string, extra = {}) => ({
+      confirmed: true,
       status,
       version: payment.version,
       occurredAt: '2020-01-02T00:00:00.000Z',
@@ -234,6 +241,8 @@ test('authenticated operations persist and enforce the full payment workflow', a
           otherFee: '0',
           fxCost: '0.50',
           deductedFee: '3',
+          feeResponsibility: 'unconfirmed',
+          feeAgreementNote: '',
           fxRate: '130',
           initiated: '80',
           received: null,
@@ -284,7 +293,7 @@ test('authenticated operations persist and enforce the full payment workflow', a
         ).body;
         assert.equal(payment.status, 'received');
         assert.equal(payment.usableAt, null);
-        assert.equal(outstanding(payment), 2700);
+        assert.equal(outstanding(payment), 3000);
         await admin
           .post(`/api/payments/${payment.id}/transition`)
           .set('Origin', origin)
@@ -297,7 +306,7 @@ test('authenticated operations persist and enforce the full payment workflow', a
             .send(event('available', { occurredAt: '2020-01-04T00:00:00.000Z', amount: '6400' }))
             .expect(200)
         ).body;
-        assert.equal(outstanding(payment), 2700);
+        assert.equal(outstanding(payment), 3000);
         assert.equal(payment.usableMinor, 640000);
       },
     );
