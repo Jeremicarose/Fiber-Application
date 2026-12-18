@@ -1,0 +1,127 @@
+.wallet-page {
+  max-width: 820px;
+  margin: 0 auto;
+}
+.wallet-public {
+  padding: 40px 24px;
+}
+.wallet-back {
+  display: inline-block;
+  margin-bottom: 28px;
+}
+.wallet-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.wallet-heading > div {
+  flex: 1;
+}
+.wallet-heading h1 {
+  margin: 0 0 6px;
+  font-size: 30px;
+  letter-spacing: -0.025em;
+}
+.wallet-heading p,
+.wallet-scope,
+.wallet-disclosure {
+  color: var(--ink);
+  max-width: 65ch;
+}
+.wallet-heading p {
+  margin: 0;
+}
+.wallet-scope {
+  padding: 14px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.wallet-connect,
+.wallet-setup {
+  padding: 20px 0 28px;
+}
+.wallet-page h2 {
+  font-size: 19px;
+  margin: 0 0 10px;
+}
+.wallet-connect p,
+.wallet-setup p {
+  max-width: 65ch;
+}
+.wallet-account {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 0;
+}
+.wallet-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--ink);
+}
+.wallet-balance {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.wallet-address label {
+  display: block;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+.wallet-address > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.wallet-address input {
+  min-width: 0;
+  flex: 1;
+  font-size: 14px;
+}
+.wallet-address .button {
+  flex-shrink: 0;
+}
+.wallet-fiber {
+  margin: 18px 0 24px;
+  padding: 24px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.wallet-fiber .muted,
+.wallet-disclosure {
+  font-size: 13px;
+  color: var(--ink);
+}
+.wallet-disclosure {
+  margin-top: 32px;
+}
+.auth-wallet-link {
+  display: block;
+  margin-top: 16px;
+}
+@media (max-width: 600px) {
+  .wallet-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .wallet-heading h1 {
+    font-size: 26px;
+  }
+  .wallet-heading > svg {
+    display: none;
+  }
+  .wallet-account,
+  .wallet-address > div {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .wallet-account .button,
+  .wallet-address .button {
+    align-self: flex-start;
+  }
+  .wallet-address input {
+    font-size: 16px;
+  }
+}

@@ -3,9 +3,11 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
+  CURRENCIES,
   DEFAULT_STAGES,
   FEE_FIELDS,
   type AuditEvent,
+  type Currency,
   type Dataset,
   type Order,
   type Party,
@@ -222,9 +224,19 @@ export function update(
     throw new AppError(409, 'This record changed in another session. Refresh it before saving.');
 }
 export function party(row: Record<string, unknown>): Party {
+  const validCurrency = (value: unknown): value is Currency =>
+    typeof value === 'string' && CURRENCIES.includes(value as Currency);
+  let currencies: unknown;
+  try {
+    currencies = JSON.parse(row.currencies as string);
+  } catch {
+    currencies = [];
+  }
   return {
     ...row,
-    currencies: JSON.parse(row.currencies as string),
+    // Reading an incomplete legacy record must not guess USD or mutate stored data.
+    currency: validCurrency(row.currency) ? row.currency : null,
+    currencies: Array.isArray(currencies) ? [...new Set(currencies.filter(validCurrency))] : [],
     methods: JSON.parse(row.methods as string),
     acceptsDigital: !!row.acceptsDigital,
     canUseDigital: !!row.canUseDigital,

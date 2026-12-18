@@ -114,7 +114,9 @@ converts it to ISO UTC; displayed history is UTC. There are no automatic settlem
 `POST /api/payments/:id/fiber/execute`; `POST /api/payments/:id/fiber/refresh`;
 `GET/POST /api/users`; `PUT /api/settings/stages`; `POST /api/demo`.
 
-Only health and setup/login endpoints are public. API errors do not expose raw database
+Health, setup/login and `/api/wallet/config` are public. Wallet configuration exposes
+only the public Keyway app ID, provider and testnet network. Wallet email sign-in does
+not grant an employee session or access to business records. API errors do not expose raw database
 messages. Malformed requests are rejected, and no client-provided status can bypass the
 payment lifecycle. Same-origin browser cookies are required for authenticated operations.
 

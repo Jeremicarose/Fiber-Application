@@ -174,8 +174,13 @@ export function saveOrder(db: DB, input: unknown, user: User, id?: string) {
       'Demo and live records cannot be linked.',
     );
     check(
+      supplier.currency !== null,
+      'This supplier’s preferred currency needs review. Edit the supplier and confirm its preferred and supported currencies before creating an order.',
+      'supplierId',
+    );
+    check(
       supplier.currencies.includes(data.supplierCurrency),
-      'The supplier does not support this quotation currency. Update the supplier after confirming acceptance.',
+      `The supplier does not support ${data.supplierCurrency}. Supported currencies: ${supplier.currencies.join(', ') || 'none confirmed'}. Choose a supported currency, or edit the supplier after confirming acceptance.`,
       'supplierCurrency',
     );
     check(stages(db).includes(data.stage), 'Select a configured order stage.', 'stage');

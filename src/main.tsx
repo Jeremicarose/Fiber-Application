@@ -10,6 +10,9 @@ import { SupplierDemo } from './supplier-demo.js';
 import { JourneySlide } from './journey-slide.js';
 import { showValidationError } from './ui.js';
 import { FlowMark, FlowShell, TodayDesk, OrdersDesk, PeopleDesk } from './desk.js';
+import { AppWalletProvider } from './wallet/provider.js';
+import { WalletPage } from './wallet/page.js';
+import { useWallet } from './wallet/context.js';
 import './styles.css';
 import './desk.css';
 document.addEventListener(
@@ -161,12 +164,19 @@ function Auth({ onLogin }: { onLogin: (user: User, dataset?: Dataset) => void })
             Manual payments are recorded here. Funds are sent through your existing bank or
             provider.
           </p>
+          <a className="auth-wallet-link" href="#wallet">
+            Create or open your wallet with email
+          </a>
+          <a className="auth-wallet-link" href="/docs/">
+            Read the guide
+          </a>
         </div>
       </section>
     </main>
   );
 }
 function App() {
+  const wallet = useWallet();
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [dataset, setDataset] = useState<Dataset>(() =>
@@ -270,6 +280,7 @@ function App() {
         Opening Akeenah Flow…
       </div>
     );
+  if (!user && route === 'wallet') return <WalletPage publicView />;
   if (!user)
     return (
       <Auth
@@ -279,7 +290,8 @@ function App() {
             setDataset(d);
             localStorage.setItem('af_dataset', d);
           }
-          location.hash = 'dashboard';
+          location.hash =
+            wallet.configured && wallet.status !== 'connected' ? 'wallet' : 'dashboard';
         }}
       />
     );
@@ -332,6 +344,7 @@ function App() {
       );
   else if (page === 'incoming' || page === 'outgoing')
     content = <Payments key={page} {...context} direction={page} />;
+  else if (page === 'wallet') content = <WalletPage admin={user.role === 'admin'} />;
   else if (page === 'analytics') content = <Analytics {...context} />;
   else if (page === 'reconciliation') content = <Reconciliation {...context} />;
   else if (page === 'supplier-demo') content = <SupplierDemo {...context} />;
@@ -404,7 +417,9 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { failed: 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <Boundary>
-      <App />
+      <AppWalletProvider>
+        <App />
+      </AppWalletProvider>
     </Boundary>
   </React.StrictMode>,
 );

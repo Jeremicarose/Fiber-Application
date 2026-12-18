@@ -72,7 +72,10 @@ The intended wallet integration is replaceable: a provider boundary should expos
 wallet creation, identity/address, balances and channel preparation without putting
 Keyway types in business records or approval rules. Payment verification must continue
 to validate the recorded asset, amount, recipient and attempt independently of which
-wallet provider is selected. Keyway is not installed or required by this application.
+wallet provider is selected. An optional Keyway email-wallet adapter is now installed
+behind the connection interface in `src/wallet/`. It is enabled with `KEYWAY_APP_ID`;
+it does not replace the company payment executor or bind wallets to suppliers.
+See [wallet setup and verification limits](keyway-wallet.md).
 
 Before extending beyond this controlled demo:
 

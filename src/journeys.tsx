@@ -42,8 +42,10 @@ export function OrderEditor({ data, id, dataset, reload, notify }: Context & { i
   const [supplier, setSupplier] = useState(
     existing?.supplierId || (data.parties.some((p) => p.kind === 'supplier') ? '' : 'new'),
   );
-  const [clientCurrency, setClientCurrency] = useState<Currency>(existing?.clientCurrency || 'KES');
-  const [supplierCurrency, setSupplierCurrency] = useState<Currency>(
+  const [clientCurrency, setClientCurrency] = useState<Currency | ''>(
+    existing?.clientCurrency || 'KES',
+  );
+  const [supplierCurrency, setSupplierCurrency] = useState<Currency | ''>(
     existing?.supplierCurrency || 'USD',
   );
   const [reference, setReference] = useState(existing?.reference || '');
@@ -58,8 +60,8 @@ export function OrderEditor({ data, id, dataset, reload, notify }: Context & { i
     kind: 'client' | 'supplier',
     selected: string,
     setSelected: (value: string) => void,
-    currency: Currency,
-    setCurrency: (value: Currency) => void,
+    currency: Currency | '',
+    setCurrency: (value: Currency | '') => void,
   ) {
     return (
       <section className="contact-section">
@@ -71,7 +73,7 @@ export function OrderEditor({ data, id, dataset, reload, notify }: Context & { i
             onChange={(e) => {
               setSelected(e.target.value);
               const p = data.parties.find((p) => p.id === e.target.value);
-              if (p) setCurrency(p.currency);
+              if (p) setCurrency(p.currency ?? '');
             }}
           >
             <option value="">Choose an existing {kind}</option>
@@ -125,9 +127,13 @@ export function OrderEditor({ data, id, dataset, reload, notify }: Context & { i
         >
           <select
             name={`${kind}Currency`}
+            required
             value={currency}
             onChange={(e) => setCurrency(e.target.value as Currency)}
           >
+            <option value="" disabled>
+              Choose a confirmed currency
+            </option>
             <CurrencyOptions />
           </select>
         </Field>
@@ -141,6 +147,7 @@ export function OrderEditor({ data, id, dataset, reload, notify }: Context & { i
             pattern={decimalPattern}
             defaultValue={
               existing &&
+              currency &&
               (kind === 'client' ? existing.clientQuoteKnown : existing.supplierQuoteKnown)
                 ? amountInput(
                     kind === 'client' ? existing.clientQuoteMinor : existing.supplierQuoteMinor,
@@ -166,7 +173,7 @@ export function OrderEditor({ data, id, dataset, reload, notify }: Context & { i
         onSubmit={(e) => {
           const v = form(e);
           void save.run(e, async () => {
-            const newContact = (kind: 'Client' | 'Supplier', currency: Currency) => ({
+            const newContact = (kind: 'Client' | 'Supplier', currency: Currency | '') => ({
               name: v[`new${kind}.name`],
               country: v[`new${kind}.country`],
               currency,
@@ -612,17 +619,17 @@ export function PaymentActions(context: Context & { payment: Payment }) {
   );
   const [reviewOutcome, setReviewOutcome] = useState('uncertain');
   const afterSaving: Record<Status, string> = {
-    draft: 'The request goes back to finance for review.',
-    awaiting_approval: 'An approver will find this in Today. No money is sent.',
+    draft: 'Saved as a draft. It can be reviewed before it goes for approval.',
+    awaiting_approval: 'Sent for approval. No money moves until someone approves it.',
     approved:
-      'Finance can record the transfer after using the bank or provider. Approval sends no money.',
-    initiated: 'The amount stays outstanding until receipt is confirmed.',
-    processing: 'The payment stays open while you wait for recipient confirmation.',
-    received: 'Flow calculates any unpaid amount. Usable funds are confirmed separately.',
-    available: 'Usable funds are recorded. Any unpaid remainder stays visible.',
-    failed:
-      'The obligation stays visible. Verify the original result before preparing a replacement.',
-    cancelled: 'This record closes. This does not cancel a transfer at the bank.',
+      'Approved. The next person can make the transfer through the chosen method. Approval does not send money.',
+    initiated: 'Recorded as sent. It will stay outstanding until arrival is confirmed.',
+    processing: 'Marked as still processing. Keep checking before taking another action.',
+    received:
+      'Marked as received. It still needs to be matched before the funds are treated as usable.',
+    available: 'Marked as usable. Any amount still owed stays visible.',
+    failed: 'Marked as not completed. Check the original transfer before creating a replacement.',
+    cancelled: 'Closed. This does not cancel a transfer already made at a bank or provider.',
   };
   const needsAmount = status && ['initiated', 'received', 'available'].includes(status);
   const currency = status === 'initiated' ? p.currency : p.settlementCurrency;
@@ -665,61 +672,158 @@ export function PaymentActions(context: Context & { payment: Payment }) {
   }, [isFiber]);
   return (
     <section className="next-step" id={`next-step-${p.id}`}>
-      <h2>{isFiber && !status ? 'Review the test-network payment' : next.label}</h2>
-      <p>
+      <p className="eyebrow">{isFiber ? 'Test transfer' : 'Next step'}</p>
+      <h2>{isFiber && !status ? 'Send and confirm this test payment' : next.label}</h2>
+      <p className="next-lead">
         {isFiber && !status
-          ? 'Network confirmation and usable business funds are separate. Review the available evidence.'
+          ? 'This uses SUSD test assets on CKB testnet. It is not real USD and does not settle a bank obligation. We only mark it received when both sides confirm the same transfer.'
           : next.detail}
       </p>
       {success && <SavedNotice>{success}</SavedNotice>}
       {canFiber && (
-        <MoreDetails title="Test-network payment details">
-          <p>SUSD test asset only. This does not settle a USD bank obligation.</p>
-          <p>
-            {fiberCapability?.reason ||
-              'Network availability has not been verified. No execution action is available.'}
+        <div className="fiber-panel">
+          <div className="fiber-panel-head">
+            <div>
+              <span className="eyebrow">Test network</span>
+              <h3>Controlled SUSD transfer</h3>
+            </div>
+            <span className={`fiber-state fiber-state-${p.fiberExecutionState || 'idle'}`}>
+              {p.fiberExecutionState === 'succeeded'
+                ? 'Confirmed by both sides'
+                : p.fiberExecutionState === 'uncertain'
+                  ? 'Needs checking'
+                  : p.fiberExecutionState === 'pending'
+                    ? 'Checking'
+                    : p.status === 'approved'
+                      ? 'Ready after approval'
+                      : 'Recorded'}
+            </span>
+          </div>
+          <p className="fiber-note">
+            SUSD is a test asset on CKB testnet. It is not real USD and it does not settle a bank
+            obligation.
           </p>
-          {p.fiberPaymentHash && (
-            <p>
-              Recorded network result: {p.fiberSenderStatus || 'Unknown'} at the sender;{' '}
-              {p.fiberRecipientStatus || 'Unknown'} at the recipient.
+          {p.fiberExecutionState === 'succeeded' &&
+            p.fiberSenderStatus === 'Success' &&
+            p.fiberRecipientStatus === 'Paid' && (
+              <div className="payment-receipt" aria-label="Verified test payment receipt">
+                <div className="receipt-top">
+                  <span className="eyebrow">Verified receipt</span>
+                  <strong>Payment received</strong>
+                  <p>Both sides confirmed the same test transfer.</p>
+                </div>
+                <dl className="receipt-grid">
+                  <div>
+                    <dt>Amount sent</dt>
+                    <dd>
+                      {p.fiberAmountUnits
+                        ? (Number(p.fiberAmountUnits) / 100000000).toFixed(2)
+                        : amountInput(p.expectedMinor, p.currency)}{' '}
+                      SUSD
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Asset</dt>
+                    <dd>SUSD test asset</dd>
+                  </div>
+                  <div>
+                    <dt>Network</dt>
+                    <dd>CKB testnet</dd>
+                  </div>
+                  <div>
+                    <dt>Recipient</dt>
+                    <dd>Verified recipient</dd>
+                  </div>
+                  <div>
+                    <dt>Verification</dt>
+                    <dd>Sender and recipient independently confirmed the same payment.</dd>
+                  </div>
+                  <div>
+                    <dt>Routing fee</dt>
+                    <dd>{p.fiberFeeUnits ?? '0'} units (test network)</dd>
+                  </div>
+                </dl>
+                {p.fiberPaymentHash && (
+                  <details className="more-details receipt-details">
+                    <summary>Technical reference</summary>
+                    <div className="more-content">
+                      <p className="receipt-ref">
+                        Payment reference: <code>{p.fiberPaymentHash}</code>
+                      </p>
+                      <p className="muted">
+                        Checked{' '}
+                        {p.fiberCheckedAt ? new Date(p.fiberCheckedAt).toUTCString() : 'recently'}.
+                      </p>
+                    </div>
+                  </details>
+                )}
+              </div>
+            )}
+          {p.fiberExecutionState === 'uncertain' && (
+            <div className="uncertain-box" role="status">
+              <strong>We haven’t confirmed the result yet.</strong>
+              <p>
+                Don’t send another payment. Check the existing transfer first. If you’re unsure,
+                leave it for review.
+              </p>
+            </div>
+          )}
+          {p.fiberPaymentHash && p.fiberExecutionState !== 'succeeded' && (
+            <p className="muted">
+              Last recorded check: sender {p.fiberSenderStatus || 'unknown'}, recipient{' '}
+              {p.fiberRecipientStatus || 'unknown'}.
             </p>
           )}
-          {fiberCapability?.execute &&
-            p.status === 'approved' &&
-            !['succeeded', 'pending', 'uncertain'].includes(p.fiberExecutionState) && (
+          <div className="fiber-actions">
+            {fiberCapability?.execute &&
+              p.status === 'approved' &&
+              !['succeeded', 'pending', 'uncertain'].includes(p.fiberExecutionState) && (
+                <form
+                  onSubmit={(e) =>
+                    void save.run(e, async () => {
+                      await api(`/payments/${p.id}/fiber/execute`, { version });
+                      await reload();
+                      notify('Transfer checked. Review the confirmation below.');
+                    })
+                  }
+                >
+                  <label className="check fiber-auth">
+                    <input type="checkbox" required />
+                    <span>
+                      I’ve reviewed this test payment and authorize sending 2.00 SUSD test assets.
+                    </span>
+                  </label>
+                  <SaveButton busy={save.busy}>Send approved test payment</SaveButton>
+                </form>
+              )}
+            {p.fiberPaymentHash && fiberCapability?.trackNetworkStatus && (
               <form
                 onSubmit={(e) =>
                   void save.run(e, async () => {
-                    await api(`/payments/${p.id}/fiber/execute`, { version });
+                    await api(`/payments/${p.id}/fiber/refresh`, { version });
                     await reload();
-                    notify('Network result recorded. Review the recipient evidence.');
+                    notify('The existing transfer was checked.');
                   })
                 }
               >
-                <label className="check">
-                  <input type="checkbox" required />I authorize this test-asset transfer.
-                </label>
-                <SaveButton busy={save.busy}>Send approved test assets</SaveButton>
+                <SaveButton busy={save.busy}>Check existing transfer</SaveButton>
               </form>
             )}
-          {p.fiberPaymentHash && fiberCapability?.trackNetworkStatus && (
-            <form
-              onSubmit={(e) =>
-                void save.run(e, async () => {
-                  await api(`/payments/${p.id}/fiber/refresh`, { version });
-                  await reload();
-                  notify('Network status checked.');
-                })
-              }
-            >
-              <SaveButton busy={save.busy}>Check existing network result</SaveButton>
-            </form>
-          )}
-          {p.fiberExecutionState === 'uncertain' && (
-            <p>Outcome uncertain. Check the existing payment; do not send another attempt.</p>
-          )}
-        </MoreDetails>
+          </div>
+          <details className="more-details">
+            <summary>About this test transfer</summary>
+            <div className="more-content">
+              <p>
+                {fiberCapability?.reason ||
+                  'Network availability has not been verified. No execution action is available.'}
+              </p>
+              <p className="muted">
+                Technical details are kept out of the normal workflow. This record stores only the
+                business evidence needed for review.
+              </p>
+            </div>
+          </details>
+        </div>
       )}
       <ErrorBox error={save.error} />
       {save.conflict && (
@@ -736,7 +840,7 @@ export function PaymentActions(context: Context & { payment: Payment }) {
           }}
         />
       )}
-      {status && choices.length > 0 && !review && (
+      {!(isFiber && !status) && status && choices.length > 0 && !review && (
         <form
           onSubmit={(e) => {
             const v = form(e);
@@ -864,7 +968,8 @@ export function PaymentActions(context: Context & { payment: Payment }) {
           <SaveButton busy={save.busy}>{ACTION_LABELS[status]}</SaveButton>
         </form>
       )}
-      {!status &&
+      {!(isFiber && !status) &&
+        !status &&
         !hasReview &&
         user.role !== 'approver' &&
         p.status !== 'cancelled' &&

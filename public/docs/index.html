@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Learn how Akeenah Flow tracks orders, approvals, supplier payments and Fiber testnet receipts."
+    />
+    <title>Akeenah Flow Docs</title>
+    <link rel="stylesheet" href="/docs/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="topbar">
+      <a class="brand" href="/docs/">Akeenah <strong>Flow</strong><span>Docs</span></a>
+      <a class="open-app" href="/">Open application <span aria-hidden="true">↗</span></a>
+    </header>
+    <div class="layout">
+      <aside>
+        <nav aria-label="Documentation">
+          <p class="nav-group">Introduction</p>
+          <a href="#overview">What is Akeenah Flow?</a>
+          <a href="#start">Start here</a>
+          <p class="nav-group">Using Flow</p>
+          <a href="#workflow">Your first order</a>
+          <a href="#bank">Bank payment records</a>
+          <a href="#fiber">Fiber test payments</a>
+          <a href="#wallet">Your wallet</a>
+          <p class="nav-group">Project</p>
+          <a href="#status">What works today</a>
+          <a href="#developers">Run it yourself</a>
+        </nav>
+      </aside>
+      <main id="content">
+        <section id="overview">
+          <p class="eyebrow">Introduction</p>
+          <h1>What is Akeenah Flow?</h1>
+          <p class="lead">
+            One place to follow an order, approve a payment, and check what the recipient actually
+            received.
+          </p>
+          <p>
+            Akeenah Flow helps finance and procurement teams keep client and supplier payments
+            connected to their orders. It shows what is owed, what needs approval, and what still
+            needs checking.
+          </p>
+          <div class="flow" aria-label="Business relationship">
+            <span>Client</span><b aria-hidden="true">→</b><span>Akeenah</span
+            ><b aria-hidden="true">→</b><span>Supplier</span>
+          </div>
+          <p>
+            You can record transfers made through a bank. In a configured test environment, you can
+            also send SUSD test assets through Fiber and check the result with both payment nodes.
+          </p>
+          <div class="note">
+            <strong>About this demo</strong>
+            <p>
+              Bank entries are records, not bank transfers made by this app. SUSD is a test asset,
+              not US dollars. Receiving test assets does not settle a real supplier’s bank invoice.
+            </p>
+          </div>
+        </section>
+        <section id="start">
+          <h2>Start here</h2>
+          <div class="start-links">
+            <a href="#workflow"
+              ><strong>Track an order <span aria-hidden="true">↗</span></strong
+              ><span>Add the companies and prepare a payment.</span></a
+            >
+            <a href="#fiber"
+              ><strong>Understand Fiber <span aria-hidden="true">↗</span></strong
+              ><span>See what a confirmed test payment proves.</span></a
+            >
+            <a href="#wallet"
+              ><strong>Connect a wallet <span aria-hidden="true">↗</span></strong
+              ><span>Learn how email wallet sign-in works.</span></a
+            >
+          </div>
+        </section>
+        <section id="workflow">
+          <h2>Your first order</h2>
+          <ol>
+            <li>
+              <strong>Add the companies.</strong> In People, add a client and supplier. Save contact
+              details and the currencies the supplier accepts.
+            </li>
+            <li>
+              <strong>Create an order.</strong> Choose both companies and enter the agreed
+              quotations. A quotation alone does not create a payment obligation.
+            </li>
+            <li>
+              <strong>Prepare a payment.</strong> Confirm the amount owed and send the request for
+              approval.
+            </li>
+            <li>
+              <strong>Review and approve.</strong> An approver checks the recipient, amount and
+              method. Approval itself sends no money.
+            </li>
+            <li>
+              <strong>Record or execute.</strong> Record a bank transfer already made externally, or
+              use the separate approved test-payment action when Fiber is configured.
+            </li>
+            <li>
+              <strong>Check the outcome.</strong> Confirm receipt, review any difference, and record
+              when the funds are usable.
+            </li>
+          </ol>
+          <p>
+            <strong>Roles:</strong> finance prepares and records payments; approvers review
+            requests; administrators manage the workspace.
+          </p>
+        </section>
+        <section id="bank">
+          <h2>Bank payment records</h2>
+          <p>
+            For a KES bank payment, make the transfer through your bank first. Then enter the amount
+            sent, the bank reference and the transfer time in Flow.
+          </p>
+          <p>
+            Sending and receiving are separate facts. A partial receipt leaves the unpaid amount
+            visible. Enter fees when known; a blank fee means unknown, not zero.
+          </p>
+          <p>
+            Flow does not connect to a bank, exchange currencies, or independently confirm a bank
+            statement.
+          </p>
+        </section>
+        <section id="fiber">
+          <h2>Fiber test payments</h2>
+          <p>
+            Fiber is a payment-channel network on Nervos CKB. In this prototype, it moves a specific
+            SUSD test asset between two configured testnet nodes.
+          </p>
+          <ol>
+            <li>The recipient node creates an invoice.</li>
+            <li>Flow checks its amount, asset, recipient and expiry.</li>
+            <li>The sender submits the approved payment.</li>
+            <li>Flow checks both nodes before recording receipt.</li>
+          </ol>
+          <p>
+            If the outcome is uncertain, check the existing payment. Do not send another attempt
+            just because a response was delayed.
+          </p>
+          <div class="note">
+            <strong>A real testnet result</strong>
+            <p>
+              A controlled 2.00 SUSD payment was independently checked: the sender reported Success
+              and the recipient reported Paid for the same payment. That proves this testnet route,
+              not fiat conversion or production readiness.
+            </p>
+          </div>
+          <details>
+            <summary>View the payment reference</summary>
+            <code class="hash"
+              >0x4bfe1364035dae443dcb32e5ecc58c36c249cb0b46c13d54e4fdcbcc447decc9</code
+            >
+            <p>
+              CKB testnet · Fiber v0.10.1 · 200000000 SUSD base units · checked 18 December 2026.
+            </p>
+          </details>
+          <p>
+            On a hosted demonstration, Fiber execution may be disabled. The recorded local
+            demonstration and technical evidence cover the controlled node setup.
+          </p>
+        </section>
+        <section id="wallet">
+          <h2>Your wallet</h2>
+          <p>
+            Open Wallet to connect through Keyway. Once the administrator configures the app, a code
+            sent to your email creates or reopens your CKB testnet wallet. No browser extension is
+            needed.
+          </p>
+          <p>
+            The wallet page shows your receiving address, CKB balance and Fiber connection. A new
+            wallet still needs funding and a compatible payment channel.
+          </p>
+          <p>
+            Wallet sign-in is separate from employee access. Your personal wallet is not
+            automatically the company treasury or a verified supplier destination.
+          </p>
+          <p>
+            <strong>Current status:</strong> the integration is built, but real email onboarding
+            still needs a registered Keyway app ID and end-to-end verification. Keyway is
+            experimental and testnet-only; SUSD channel compatibility remains unverified.
+          </p>
+        </section>
+        <section id="status">
+          <h2>What works today</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Available</th>
+                <th>Still to build or verify</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Companies, orders and approval workflow</td>
+                <td>Distinct verified wallets for each supplier</td>
+              </tr>
+              <tr>
+                <td>Manual payment records and amount checks</td>
+                <td>Bank funding, conversion and withdrawals</td>
+              </tr>
+              <tr>
+                <td>Controlled SUSD transfer and status verification</td>
+                <td>Public routing and production custody</td>
+              </tr>
+              <tr>
+                <td>Keyway interface and provider adapter</td>
+                <td>Real Keyway onboarding and token-channel testing</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            The project does not claim measured savings, real supplier adoption, or production
+            readiness. Cost-comparison figures are labelled assumptions until supported by actual
+            quotes and observations.
+          </p>
+        </section>
+        <section id="developers">
+          <h2>Run it yourself</h2>
+          <p>Use Node.js 22.13 or later. Install the dependencies and start the app:</p>
+          <pre><code>npm ci
+npm run dev</code></pre>
+          <p>
+            Open <code>http://localhost:3000</code> and create your administrator account. Business
+            records are stored in SQLite. The repository README explains configuration, tests and
+            backups.
+          </p>
+          <p>
+            For a temporary public demonstration, use <code>npm run demo:serve</code> after
+            building. It uses a separate fictional database and blocks payment execution. The URL
+            works only while the demo process and internet connection remain active.
+          </p>
+          <p>
+            <a href="https://github.com/Jeremicarose/Fiber-Application">Project repository</a> ·
+            <a href="https://www.fiber.world/">Fiber documentation</a> ·
+            <a href="https://docs.ckbkeyway.dev/quickstart">Keyway quickstart</a>
+          </p>
+        </section>
+        <footer>Akeenah Flow · Hackathon prototype · Last updated 18 December 2026</footer>
+      </main>
+    </div>
+  </body>
+</html>

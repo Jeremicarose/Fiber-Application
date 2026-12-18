@@ -8,15 +8,18 @@
   },
   "scripts": {
     "dev": "node --import tsx server/index.ts",
+    "demo:serve": "node --import tsx scripts/serve-demo.ts",
     "build": "tsc --noEmit && vite build",
     "start": "NODE_ENV=production node --import tsx server/index.ts",
     "test": "node --import tsx --test tests/*.test.ts",
+    "test:browser:suppliers": "node tests/browser/supplier-persistence.mjs",
     "test:demo": "node --import tsx --test tests/domain.test.ts tests/fee-agreement.test.ts tests/supplier-comparison.test.ts tests/supplier-demo-http.test.ts",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@ckb-keyway/react": "0.2.21",
     "express": "^5.1.0",
     "lucide-react": "^0.468.0",
     "react": "^19.2.0",

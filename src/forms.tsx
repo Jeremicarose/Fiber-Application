@@ -8,6 +8,7 @@ import {
   METHODS,
   feeObservation,
   amountInput,
+  type Currency,
   type FeeResponsibility,
   type Party,
   type Payment,
@@ -63,6 +64,14 @@ export function PartyForm({
   const path = kind === 'client' ? 'clients' : 'suppliers';
   const save = useSave();
   const [digital, setDigital] = useState(existing?.acceptsDigital || false);
+  const [preferredCurrency, setPreferredCurrency] = useState<Currency | ''>(
+    existing ? (existing.currency ?? '') : kind === 'client' ? 'KES' : 'USD',
+  );
+  // Previously recorded support is retained on edit. A new supplier's implicit
+  // default is not treated as additional confirmed support after changing preference.
+  const [supportedCurrencies, setSupportedCurrencies] = useState<Currency[]>(
+    existing?.currencies || [],
+  );
   if (id && !existing) return <Empty title="Contact not found" />;
   return (
     <>
@@ -83,11 +92,13 @@ export function PartyForm({
               email: values.email,
               phone: values.phone,
               country: values.country,
-              currency: values.currency,
+              currency: preferredCurrency,
               currencies:
                 kind === 'supplier'
-                  ? CURRENCIES.filter((c) => values[`currency_${c}`])
-                  : [values.currency],
+                  ? CURRENCIES.filter(
+                      (c) => c === preferredCurrency || supportedCurrencies.includes(c),
+                    )
+                  : [preferredCurrency],
               methods:
                 kind === 'supplier'
                   ? METHODS.filter((m) => values[`method_${m}`])
@@ -134,11 +145,23 @@ export function PartyForm({
             <Field label="Phone">
               <input name="phone" type="tel" maxLength={80} defaultValue={existing?.phone} />
             </Field>
-            <Field label="Preferred currency">
+            <Field
+              label="Preferred currency"
+              hint={
+                existing && !existing.currency
+                  ? 'This record needs a currency review. Confirm the preferred currency before saving.'
+                  : undefined
+              }
+            >
               <select
                 name="currency"
-                defaultValue={existing?.currency || (kind === 'client' ? 'KES' : 'USD')}
+                required
+                value={preferredCurrency}
+                onChange={(e) => setPreferredCurrency(e.target.value as Currency)}
               >
+                <option value="" disabled>
+                  Choose a preferred currency
+                </option>
                 <CurrencyOptions />
               </select>
             </Field>
@@ -149,8 +172,8 @@ export function PartyForm({
             <fieldset>
               <legend>Accepted payment arrangements</legend>
               <p className="muted">
-                Record what the supplier has confirmed. Include the preferred currency in supported
-                currencies.
+                The preferred currency is included automatically. Select any other currencies the
+                supplier has confirmed it accepts.
               </p>
               <div className="checkbox-group">
                 <strong>Supported currencies</strong>
@@ -160,7 +183,15 @@ export function PartyForm({
                       <input
                         type="checkbox"
                         name={`currency_${c}`}
-                        defaultChecked={existing ? existing.currencies.includes(c) : c === 'USD'}
+                        checked={c === preferredCurrency || supportedCurrencies.includes(c)}
+                        disabled={c === preferredCurrency}
+                        onChange={(e) =>
+                          setSupportedCurrencies((current) =>
+                            e.target.checked
+                              ? [...current, c]
+                              : current.filter((value) => value !== c),
+                          )
+                        }
                       />
                       {c}
                     </label>

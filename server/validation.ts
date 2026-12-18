@@ -56,6 +56,7 @@ export const partySchema = z
     if (!p.currencies.includes(p.currency))
       ctx.addIssue({
         code: 'custom',
+        path: ['currency'],
         message: 'Preferred currency must also be a supported currency.',
       });
   });

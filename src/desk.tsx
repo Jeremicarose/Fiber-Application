@@ -16,6 +16,7 @@ import {
   Search,
   Settings2,
   Users,
+  WalletCards,
   X,
 } from 'lucide-react';
 import { buildDesk, type DeskBucket } from '../shared/desk.js';
@@ -75,7 +76,9 @@ export function FlowShell({
       ? 'people'
       : /^(dashboard|today|payments)/.test(route)
         ? 'today'
-        : '';
+        : route === 'wallet'
+          ? 'wallet'
+          : '';
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -183,6 +186,7 @@ export function FlowShell({
             { id: 'today', label: 'Today', icon: Inbox },
             { id: 'orders', label: 'Orders', icon: Layers3 },
             { id: 'people', label: 'People', icon: Users },
+            { id: 'wallet', label: 'Wallet', icon: WalletCards },
           ].map(({ id, label, icon: Icon }) => (
             <a href={`#${id}`} key={id} aria-current={section === id ? 'page' : undefined}>
               <Icon size={17} />
@@ -219,6 +223,7 @@ export function FlowShell({
               }}
             >
               <strong>Workspace tools</strong>
+              <a href="/docs/">Documentation</a>
               <a href="#analytics">Payment insights</a>
               <a href="#reconciliation">Check all payment amounts</a>
               <a href="#incoming">Client payment register</a>
@@ -434,7 +439,7 @@ export function OrderFlow({
         <strong>{client?.name}</strong>
         {!compact && (
           <span>
-            {money(incoming.outstanding, order.clientCurrency)} <small>still to receive</small>
+            {money(incoming.outstanding, order.clientCurrency)} <small>to receive</small>
           </span>
         )}
       </div>
@@ -444,9 +449,9 @@ export function OrderFlow({
       </div>
       <div className="flow-party akeenah-party">
         <FlowMark />
-        <small>Your team</small>
+        <small>Akeenah</small>
         <strong>Akeenah</strong>
-        {!compact && <span>One shared record</span>}
+        {!compact && <span>Coordination in one place</span>}
       </div>
       <div className="flow-connector" aria-hidden="true">
         <span />
@@ -458,7 +463,7 @@ export function OrderFlow({
         <strong>{supplier?.name}</strong>
         {!compact && (
           <span>
-            {money(outgoing.outstanding, order.supplierCurrency)} <small>still to pay</small>
+            {money(outgoing.outstanding, order.supplierCurrency)} <small>to pay</small>
           </span>
         )}
       </div>
@@ -490,7 +495,10 @@ export function PaymentPane(
   const p = savedPayment;
   if (!p)
     return (
-      <QueueEmpty title="Payment not found" description="Choose another record from the list." />
+      <QueueEmpty
+        title="This payment couldn’t be found"
+        description="Choose another payment from the list."
+      />
     );
   const party = data.parties.find((x) => x.id === p.partyId),
     order = data.orders.find((o) => o.id === p.orderId);
@@ -538,9 +546,22 @@ export function PaymentPane(
           {p.outcomeUncertain ? 'Needs checking' : LABELS[p.status]}
         </Badge>
       </div>
+      <p className="pane-context">
+        {p.direction === 'outgoing' ? 'Paying a supplier' : 'Receiving from a client'} for this
+        order.{' '}
+        {p.outcomeUncertain
+          ? 'The transfer result is not confirmed yet.'
+          : p.status === 'received'
+            ? 'The payment arrived. Confirm it is ready to use when the business checks are done.'
+            : p.status === 'available'
+              ? 'The funds are confirmed as usable for this obligation.'
+              : p.status === 'approved'
+                ? 'Approved and ready for the next step.'
+                : 'Follow the next step below.'}
+      </p>
       <div className="payment-facts">
         <div>
-          <span>{received ? 'Reported receipt' : sent ? 'Recorded as sent' : 'Amount agreed'}</span>
+          <span>{received ? 'Amount received' : sent ? 'Amount sent' : 'Amount agreed'}</span>
           <strong>
             <Money
               value={received ? p.receivedMinor : sent ? p.initiatedMinor : p.expectedMinor}
@@ -549,7 +570,7 @@ export function PaymentPane(
           </strong>
         </div>
         <div>
-          <span>{sent || received ? 'Still owed' : 'Payment method'}</span>
+          <span>{sent || received ? 'Still to settle' : 'Payment method'}</span>
           <strong className={r.hasDiscrepancy ? 'amount-attention' : ''}>
             {sent || received ? (
               <Money value={outstanding(p)} currency={p.currency} />
@@ -559,7 +580,7 @@ export function PaymentPane(
           </strong>
         </div>
         <div>
-          <span>Due</span>
+          <span>Due date</span>
           <strong className={isOverdue(p) ? 'amount-attention' : ''}>
             <DateText value={p.dueDate} />
           </strong>
@@ -574,7 +595,7 @@ export function PaymentPane(
               {tab === 'action'
                 ? 'Next step'
                 : tab === 'reconcile'
-                  ? 'Check amounts'
+                  ? 'Amounts & costs'
                   : tab === 'history'
                     ? 'Activity'
                     : 'Order'}
@@ -592,7 +613,7 @@ export function PaymentPane(
           </button>
         )}
         <p className="evidence-caption">
-          Your team records these events. Sending does not confirm receipt.
+          Recorded in Akeenah. Approval or sending does not confirm receipt.
         </p>
       </div>
       {user.role !== 'approver' && (
@@ -623,7 +644,7 @@ export function PaymentPane(
         </div>
       )}
       <div hidden={view !== 'history'} className="pane-working-area">
-        <h3>Every step, accounted for</h3>
+        <h3>Activity record</h3>
         <ol className="desk-history">
           {history.map((e) => (
             <li key={e.id}>
@@ -674,7 +695,7 @@ export function PaymentPane(
               )}
               <div>
                 <dt>Supporting notes</dt>
-                <dd>{p.notes || 'No notes recorded.'}</dd>
+                <dd>{p.notes || 'No notes added.'}</dd>
               </div>
             </dl>
           </>
@@ -755,17 +776,17 @@ export function TodayDesk(context: Context & { initialPayment?: string }) {
   return (
     <>
       {pageTitle(
-        'Payments, with a clear next step.',
+        'A clear view of every payment.',
         desk.counts.attention
           ? `${desk.counts.attention} ${desk.counts.attention === 1 ? 'item needs' : 'items need'} your attention. Start with the selected payment.`
-          : 'A clear desk. Check what is waiting or start an order.',
+          : 'Nothing needs attention right now. You can review what’s waiting or start a new order.',
         user.role !== 'approver' ? (
           <a href="#orders/new" className="button primary">
             <Plus size={16} />
             New order
           </a>
         ) : (
-          <span className="role-caption">Approval workspace</span>
+          <span className="role-caption">Approver view</span>
         ),
       )}
       <div className={`desk-board ${mobileDetail ? 'has-selection' : ''}`}>
@@ -1202,7 +1223,7 @@ function OrderDossier(context: Context & { id: string; onBack: () => void }) {
           </div>
           <div>
             <dt>Notes</dt>
-            <dd>{order.notes || 'No notes recorded.'}</dd>
+            <dd>{order.notes || 'No notes added.'}</dd>
           </div>
         </dl>
         <div className="dossier-contact-links">
@@ -1345,7 +1366,7 @@ export function PeopleDesk(context: Context & { initialParty?: string }) {
                 <span className="company-avatar large">{initials(p.name)}</span>
                 <h2>{p.name}</h2>
                 <p>
-                  {p.country} · {p.currency}
+                  {p.country} · {p.currency || 'Currency needs review'}
                 </p>
               </div>
               <dl className="desk-facts">

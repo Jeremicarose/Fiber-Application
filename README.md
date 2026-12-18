@@ -1,5 +1,9 @@
 # Akeenah Flow
 
+Public user guide: **`/docs/`**. For the zero-budget judge deployment, see
+[free demo deployment](docs/demo-deployment.md). The [submission draft](docs/submission.md)
+keeps unverified claims and remaining fields explicit.
+
 A working MVP for procurement coordination, client receivables and supplier payment
 operations. React + TypeScript, Express, and a persistent SQLite database. This
 application records externally executed payments; it does not send fiat funds.
@@ -29,6 +33,11 @@ selected dataset; business records and sessions live on the server.
 
 Optional configuration: copy `.env.example` to `.env`. Change `APP_ORIGIN` if you
 change the host name or port used in the browser. No Fiber secrets are needed.
+
+**Email wallet connection:** open **Wallet**, or use the wallet link on the sign-in
+screen. Set `KEYWAY_APP_ID` to your registered public Keyway app ID to enable email-code
+wallet creation/recovery. See [Keyway setup and boundaries](docs/keyway-wallet.md).
+Wallet sign-in is separate from employee access and uses CKB testnet only.
 
 ## Working workflow
 
@@ -89,6 +98,11 @@ npm run build
 npm run format:check
 ```
 
+For supplier creation/editing and KES order regression in a real browser, run
+`npm run test:browser:suppliers` with agent-browser and Chrome installed. The runner
+uses a disposable database, disables Fiber and creates no payments. See the
+[supplier persistence investigation](docs/supplier-persistence-investigation.md).
+
 Tests cover auth/origin checks, role restrictions, lifecycle transitions, receipt
 evidence, concurrency, duplicate references, persistent storage, dataset isolation,
 FX arithmetic, partial receipts, fees and unavailable-provider behavior. Tests use
@@ -125,7 +139,7 @@ do not place the database on an ephemeral container filesystem.
 - Six fiat currencies: KES, USD, EUR, GBP, CNY (two decimals) and JPY (whole units).
   SUSD is a separate test asset: two-decimal business amounts scale to eight-decimal
   network units. No cross-currency totals or invented exchange quotes.
-- No bank API, user wallet provisioning, FX service, credit facility, off-ramp,
+- No bank API, fiat wallet funding, FX service, credit facility, off-ramp,
   mainnet transfer, or supplier notification is executed. Manual verification evidence is entered as text;
   attachments and independent bank statement import are not implemented.
 - An obligation represents one tracked payment attempt, with one receipt and one

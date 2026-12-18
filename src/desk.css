@@ -1,29 +1,79 @@
-/* Payment desk: a focused workspace, built on the existing colour tokens. */
+/* Payment desk: clean workspace, ambient 3D framing. */
 .flow-app {
   min-height: 100vh;
-  background: oklch(0.975 0.003 200);
+  background:
+    radial-gradient(ellipse 85% 70% at 100% 0%, rgba(31,106,90,0.24) 0%, rgba(31,106,90,0.10) 16%, rgba(251,252,251,0.0) 54%),
+    linear-gradient(145deg, #fbfcfb 0%, #fbfcfb 40%, #f0f7f4 100%);
   color: var(--ink);
   display: flex;
   flex-direction: column;
+  position: relative;
+  overflow-x: hidden;
 }
+/* Bold 3D cubes: strongest at top-right, fading toward bottom-left */
+.flow-app::before,
+.flow-app::after {
+  content: '';
+  position: fixed;
+  pointer-events: none;
+  z-index: 0;
+}
+.flow-app::before {
+  top: 60px;
+  right: 18px;
+  width: 300px;
+  height: 300px;
+  border-radius: 34px;
+  background:
+    linear-gradient(155deg, rgba(31,106,90,0.52), rgba(31,106,90,0.20) 50%, rgba(31,106,90,0.04)),
+    repeating-linear-gradient(135deg, rgba(255,255,255,0.14) 0 10px, rgba(255,255,255,0.0) 10px 20px);
+  border: 1px solid rgba(31,106,90,0.36);
+  transform: perspective(1000px) rotateX(22deg) rotateY(-28deg) rotate(-10deg);
+  box-shadow:
+    28px 28px 0 -2px rgba(217,119,69,0.34),
+    56px 56px 0 -6px rgba(31,106,90,0.22),
+    88px 88px 0 -14px rgba(31,106,90,0.10),
+    0 34px 90px rgba(31,45,42,0.14);
+  -webkit-mask-image: radial-gradient(ellipse 160% 160% at 100% 0%, #000 42%, rgba(0,0,0,0.62) 60%, transparent 82%);
+  mask-image: radial-gradient(ellipse 160% 160% at 100% 0%, #000 42%, rgba(0,0,0,0.62) 60%, transparent 82%);
+}
+.flow-app::after {
+  top: 270px;
+  right: 360px;
+  width: 140px;
+  height: 140px;
+  border-radius: 26px;
+  background: linear-gradient(155deg, rgba(217,119,69,0.46), rgba(217,119,69,0.10));
+  border: 1px solid rgba(217,119,69,0.38);
+  transform: perspective(900px) rotateX(20deg) rotateY(24deg) rotate(12deg);
+  box-shadow:
+    22px 22px 0 -2px rgba(31,106,90,0.22),
+    44px 44px 0 -8px rgba(217,119,69,0.14);
+  -webkit-mask-image: radial-gradient(ellipse 190% 190% at 100% 0%, #000 26%, rgba(0,0,0,0.32) 50%, transparent 80%);
+  mask-image: radial-gradient(ellipse 190% 190% at 100% 0%, #000 26%, rgba(0,0,0,0.32) 50%, transparent 80%);
+}
+.flow-app > * { position: relative; z-index: 1; }
 .flow-topbar {
-  height: 76px;
-  padding: 0 40px;
+  min-height: 72px;
+  padding: 0 36px;
   display: flex;
   align-items: center;
-  gap: 52px;
-  background: var(--surface);
+  gap: 36px;
+  background: rgba(251,252,251,0.86);
   border-bottom: 1px solid var(--line);
-  position: relative;
+  position: sticky;
+  top: 0;
   z-index: 12;
+  backdrop-filter: blur(10px);
 }
 .flow-brand {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  font-size: 21px;
-  font-weight: 650;
-  letter-spacing: -0.6px;
+  font-family: 'Silkscreen', monospace;
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: -0.5px;
   color: var(--ink);
   white-space: nowrap;
 }
@@ -248,13 +298,48 @@
 }
 main.flow-content#main-content {
   width: 100%;
-  max-width: 1600px;
-  padding: 24px 40px 10px;
+  max-width: 1440px;
+  padding: 40px 40px 28px;
   margin: 0 auto;
   flex: 1;
   min-width: 0;
   outline: none;
+  position: relative;
+  overflow: visible;
 }
+main.flow-content#main-content::before,
+main.flow-content#main-content::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+}
+main.flow-content#main-content::before {
+  right: -8px;
+  top: -16px;
+  width: 150px;
+  height: 150px;
+  border-radius: 26px;
+  background: linear-gradient(155deg, rgba(31,106,90,0.32), rgba(31,106,90,0.06));
+  border: 1px solid rgba(31,106,90,0.24);
+  transform: perspective(900px) rotateX(24deg) rotateY(-24deg) rotate(-14deg);
+  box-shadow: 24px 24px 0 -3px rgba(217,119,69,0.20), 48px 48px 0 -10px rgba(31,106,90,0.10);
+  -webkit-mask-image: radial-gradient(ellipse 160% 160% at 100% 0%, #000 36%, rgba(0,0,0,0.45) 58%, transparent 84%);
+  mask-image: radial-gradient(ellipse 160% 160% at 100% 0%, #000 36%, rgba(0,0,0,0.45) 58%, transparent 84%);
+}
+main.flow-content#main-content::after {
+  right: 400px;
+  top: 8px;
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(31,106,90,0.14), rgba(31,106,90,0.02));
+  border: 1px solid rgba(31,106,90,0.12);
+  transform: perspective(700px) rotateX(18deg) rotateY(18deg) rotate(10deg);
+  box-shadow: 12px 12px 0 -2px rgba(217,119,69,0.10);
+  opacity: 0.40;
+}
+.desk-board, .desk-heading { position: relative; z-index: 1; }
 .flow-footer {
   display: flex;
   justify-content: space-between;
@@ -266,16 +351,19 @@ main.flow-content#main-content {
 .desk-heading {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: 24px;
-  margin: 0 0 28px;
+  margin: 8px 0 36px;
+  padding-right: 280px;
 }
 .desk-heading h1 {
-  font-size: 32px;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
-  font-weight: 650;
-  margin: 0 0 10px;
+  font-family: 'Silkscreen', monospace;
+  font-size: clamp(24px, 3vw, 34px);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  font-weight: 400;
+  margin: 0 0 12px;
+  color: #1a2e2a;
 }
 .desk-heading p {
   font-size: 13px;
@@ -294,22 +382,22 @@ main.flow-content#main-content {
 }
 .desk-board {
   display: grid;
-  grid-template-columns: minmax(295px, 0.78fr) minmax(0, 1.45fr);
-  height: calc(100vh - 276px);
-  min-height: 600px;
-  max-height: 960px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  border-radius: 12px;
+  grid-template-columns: minmax(320px, 370px) minmax(0, 1fr);
+  border: 1px solid #edf0ee;
+  border-radius: 20px;
+  background: rgba(255,255,255,0.96);
+  min-height: 560px;
+  height: clamp(560px, calc(100dvh - 240px), 920px);
   overflow: hidden;
+  box-shadow: 0 10px 36px rgba(31,45,42,0.04);
 }
 .desk-queue {
   border-right: 1px solid var(--line);
-  min-width: 0;
   display: flex;
   flex-direction: column;
-  background: oklch(0.993 0.002 200);
-  overflow: hidden;
+  min-height: 0;
+  min-width: 0;
+  background: #fbfcfa;
 }
 .queue-tabs {
   display: flex;
@@ -511,10 +599,12 @@ main.flow-content#main-content {
   margin: 0 auto;
 }
 .desk-detail {
-  overflow: auto;
+  padding: 36px 40px 44px;
   min-width: 0;
   min-height: 0;
-  background: var(--surface);
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #ffffff;
 }
 .desk-detail [hidden] {
   display: none !important;
@@ -2818,20 +2908,13 @@ main.flow-content#main-content {
     font-size: 30px;
   }
 }
-/* Zion reference: confident type, clear pill controls, progressive detail.
-   The business flow and all financial confirmations remain Akeenah's. */
+/* Clean visual system (keeps flow/logic unchanged). */
 .flow-app {
-  font-family: Arial, Helvetica, sans-serif;
-  background: oklch(0.977 0.004 200);
-}
-.flow-topbar {
-  height: 82px;
-  background: transparent;
-  border-bottom-color: oklch(0.9 0.009 200);
+  font-family: 'DM Sans', 'Avenir Next', 'Segoe UI', sans-serif;
 }
 .flow-brand {
-  font-size: 23px;
-  letter-spacing: -0.6px;
+  font-size: 18px;
+  letter-spacing: -0.5px;
 }
 .flow-navigation {
   align-self: center;
@@ -3254,4 +3337,65 @@ main.flow-content#main-content {
   .flow-app .form-actions .button.primary {
     padding: 11px 15px;
   }
+}
+
+/* Clean pass: hierarchy, space, less noise */
+.flow-navigation > a { font-size: 13px; font-weight: 500; color: #6b7875; }
+.flow-navigation > a[aria-current='page'] { color: var(--primary); font-weight: 600; }
+.flow-navigation > a[aria-current='page']::after { height: 2px; border-radius: 2px; }
+.record-ribbon { background: transparent; border-bottom: 1px solid #eceeed; color: #7a8481; font-size: 11px; padding: 10px 36px; }
+.record-ribbon.is-demo { background: #fbf7f1; color: #8a653f; border-bottom-color: #efe6d8; }
+.desk-heading p { font-size: 14px; color: #6a7673; max-width: 46ch; line-height: 1.75; }
+.queue-tabs { padding: 20px 18px 10px; gap: 8px; }
+.queue-tabs button { border-radius: 999px; padding: 8px 14px; font-size: 12px; border: 1px solid transparent; background: transparent; color: #6a7673; }
+.queue-tabs button[aria-pressed='true'] { background: #f0f7f5; color: var(--primary); border-color: #d7e8e3; box-shadow: none; }
+.queue-search { margin: 8px 18px 14px; border-radius: 10px; background: #f7f8f7; border-color: #eceeed; padding: 12px 14px; }
+.queue-item { border-radius: 10px; padding: 18px 14px; margin: 0 0 4px; }
+.queue-item:hover { background: #f7f9f8; }
+.queue-item.is-selected { background: #f2f8f6; border-color: #d7e8e3; box-shadow: none; }
+.pane-topline { font-size: 11px; color: #7a8481; margin-bottom: 18px; }
+.pane-context { margin: 0 0 28px; font-size: 14px; color: #667370; line-height: 1.8; max-width: 58ch; }
+.payment-facts { gap: 28px; padding: 22px 0; border-top: 1px solid #eceeed; border-bottom: 1px solid #eceeed; margin-bottom: 28px; }
+.payment-facts span { font-size: 11px; letter-spacing: 0.03em; color: #7a8481; margin-bottom: 8px; display:block; }
+.payment-facts strong { font-size: 22px; font-weight: 600; color: #1a2e2a; }
+.payment-progress { margin: 0 0 10px; gap: 0; }
+.progress-point { border: 1px solid #dde3e1; background: #fff; }
+.pane-tabs { gap: 18px; margin: 8px 0 0; border-bottom: 1px solid #eceeed; }
+.pane-tabs button { padding: 14px 0; font-size: 13px; color: #72807d; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.pane-tabs button[aria-pressed='true'] { color: var(--primary); border-bottom-color: var(--primary); }
+.next-step { background: #fbfdfc; border: 1px solid #e6ecea; border-radius: 16px; padding: 32px; box-shadow: none; margin-top: 28px; }
+.next-step h2 { font-family: 'Silkscreen', monospace; font-size: 24px; font-weight: 400; line-height: 1.25; margin: 4px 0 12px; color: #1a2e2a; max-width: 22ch; }
+.next-lead { font-size: 14px; color: #667370; line-height: 1.85; max-width: 58ch; margin-bottom: 22px; }
+.eyebrow { color: var(--primary); font-size: 10px; letter-spacing: 0.14em; }
+.fiber-panel { background: #ffffff; border: 1px solid #e8ecea; border-radius: 14px; padding: 24px; margin: 20px 0 8px; }
+.fiber-panel-head h3 { font-size: 18px; font-family: 'DM Sans', sans-serif; font-weight: 600; }
+.payment-receipt { border: 1px solid #dbeae5; background: #f6fbf9; border-radius: 14px; padding: 24px; }
+.receipt-top strong { font-family: 'Silkscreen', monospace; font-size: 22px; font-weight: 400; color: #1f6a5a; }
+.uncertain-box { border-radius: 12px; }
+.button.primary { background: var(--primary); border-color: var(--primary); border-radius: 10px; padding: 13px 20px; font-size: 14px; font-weight: 600; box-shadow: none; }
+.button.primary:hover { background: var(--primary-hover); transform: none; box-shadow: none; }
+.button { border-radius: 10px; padding: 12px 18px; }
+.button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.flow-toast { border-radius: 12px; border: 1px solid #d7e8e3; background: #f6fbf9; color: #245f4c; box-shadow: 0 8px 24px rgba(31,45,42,0.06); }
+.badge { background: #f7f8f7; border-color: #eaedeb; }
+.badge.state-received, .badge.state-available { background: #f2f9f6; border-color: #d9eae4; color: #1f6a5a; }
+.badge.state-awaiting_approval, .badge.state-draft { background: #fcf8f2; border-color: #efe3cf; color: #8a6530; }
+.badge.state-failed, .badge.state-cancelled { background: #fdf6f5; border-color: #f2ddda; color: #b45a50; }
+.more-details { border-radius: 12px; border-color: #eaedeb; background: #fff; }
+.more-details > summary { padding: 14px 16px; font-size: 13px; }
+.pane-working-area { padding-top: 28px; }
+@media (max-width: 1100px) {
+  .desk-heading { padding-right: 120px; }
+}
+@media (max-width: 700px) {
+  .flow-app::before { width: 130px; height: 130px; right: 8px; top: 82px; opacity: 0.75; }
+  .flow-app::after { width: 64px; height: 64px; right: 140px; top: 150px; opacity: 0.55; }
+  main.flow-content#main-content::before, main.flow-content#main-content::after { display: none; }
+  .desk-heading { padding-right: 0; margin-bottom: 24px; }
+  .desk-heading h1 { font-size: 24px; }
+  .next-step h2 { font-size: 20px; max-width: none; }
+  .payment-facts strong { font-size: 20px; }
+  .receipt-top strong { font-size: 20px; }
+  main.flow-content#main-content { padding: 22px 18px 18px; }
+  .flow-topbar { padding: 0 18px; }
 }

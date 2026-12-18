@@ -32,9 +32,15 @@ import {
 import { recordedMutation, recordedAsyncMutation } from './requests.js';
 import { seedDemo } from './seed.js';
 import { mountSupplierDemo } from './supplier-demo-routes.js';
+import { contentSecurityPolicy, walletConfig } from './wallet-config.js';
 export function createApp(
   db: DB,
-  options: { origin: string; secure: boolean; production?: boolean },
+  options: {
+    origin: string;
+    secure: boolean;
+    production?: boolean;
+    defaultDataset?: 'live' | 'demo';
+  },
 ) {
   const app = express();
   app.disable('x-powered-by');
@@ -43,10 +49,7 @@ export function createApp(
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('X-Frame-Options', 'DENY');
     if (options.production)
-      res.setHeader(
-        'Content-Security-Policy',
-        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
-      );
+      res.setHeader('Content-Security-Policy', contentSecurityPolicy(!!walletConfig().appId));
     next();
   });
   app.use('/api', (_req, res, next) => {
@@ -82,6 +85,7 @@ export function createApp(
     db.prepare('SELECT 1').get();
     res.json({ ok: true });
   });
+  app.get('/api/wallet/config', (_req, res) => res.json(walletConfig()));
   app.get('/api/auth/setup', (_req, res) =>
     res.json({ needsSetup: !(db.prepare('SELECT count(*) n FROM users').get()!.n as number) }),
   );
@@ -113,7 +117,7 @@ export function createApp(
       throw new AppError(401, 'Email or password is incorrect.');
     const user = { id: row.id, name: row.name, email: row.email, role: row.role };
     createSession(db, res, user.id as string, options.secure);
-    res.json({ user });
+    res.json({ user, ...(options.defaultDataset ? { dataset: options.defaultDataset } : {}) });
   });
   app.use('/api', auth(db));
   mountSupplierDemo(app, db);

@@ -91,7 +91,8 @@ export interface Party {
   email: string;
   phone: string;
   country: string;
-  currency: Currency;
+  // Legacy company records can require an explicit currency correction.
+  currency: Currency | null;
   currencies: Currency[];
   methods: Method[];
   acceptsDigital: boolean;

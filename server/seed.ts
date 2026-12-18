@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Order, Party, Payment, User } from '../shared/domain.js';
+import type { Currency, Order, Party, Payment, User } from '../shared/domain.js';
 import { DEFAULT_STAGES, FEE_FIELDS } from '../shared/domain.js';
 import { audit, insert, transaction, type DB } from './database.js';
 export function seedDemo(db: DB, actor: User) {
@@ -13,7 +13,7 @@ export function seedDemo(db: DB, actor: User) {
       return d.toISOString();
     };
     const date = (days: number) => at(days).slice(0, 10);
-    const parties: Party[] = [
+    const parties: Array<Party & { currency: Currency }> = [
       ['client', 'Rift Valley Manufacturing', 'Kenya', 'KES', 'Wanjiku Njeri'],
       ['client', 'Eastline Engineering', 'Kenya', 'USD', 'Daniel Otieno'],
       ['client', 'Lakeview Industries', 'Uganda', 'USD', 'Sarah Achieng'],
@@ -25,11 +25,11 @@ export function seedDemo(db: DB, actor: User) {
       kind: kind as Party['kind'],
       name,
       country,
-      currency: currency as Party['currency'],
+      currency: currency as Currency,
       contactName,
       email: `contact${i + 1}@example.com`,
       phone: '',
-      currencies: [currency as Party['currency'], ...(currency === 'USD' ? [] : ['USD' as const])],
+      currencies: [currency as Currency, ...(currency === 'USD' ? [] : ['USD' as const])],
       methods: ['bank_transfer', 'swift'],
       acceptsDigital: false,
       canUseDigital: false,
